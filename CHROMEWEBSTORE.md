@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — LeetCopilot
 
-> Last Updated: 2026-09-15
+> Last Updated: 2026-09-17
 
 ## Store Listing
 
@@ -10,7 +10,7 @@ LeetCopilot - AI LeetCode Assistant
 
 **Short Description**
 <!-- Max 132 characters. Shown in search results and tiles. Be specific about function. -->
-AI coding assistant for leetcode.cn with streaming hints and one-click code edits. Supports DeepSeek and Qwen with your own API key.
+在 leetcode.cn 题目页提供 AI 编程提示、代码分析和一键应用修改，使用自己的 DeepSeek 或千问 API Key。
 
 **Detailed Description**
 <!-- Max 16,000 characters. WRITE FROM A USER'S PERSPECTIVE — what the extension
@@ -20,6 +20,7 @@ LeetCopilot 把一个 AI 编程助手直接放进你的 LeetCode 题目页。
 
 仅支持 leetcode.cn（中文站）。填入你自己的 DeepSeek 或 通义千问 API Key 即可使用，
 不需要注册账号，没有后端服务器。
+LeetCopilot 是独立的第三方扩展，与 LeetCode/力扣没有关联，也未获得其赞助或认可。
 
 打开任意一道题目，编辑器旁边会出现一个助手面板。你可以直接提问，也可以用快捷
 按钮一键获取：
@@ -55,6 +56,8 @@ LeetCopilot puts an AI coding assistant right next to your LeetCode problem page
 
 Currently supports leetcode.cn only. Bring your own DeepSeek or 通义千问 API key — no
 account, no backend, no telemetry.
+LeetCopilot is an independent third-party extension and is not affiliated with, sponsored
+by, or endorsed by LeetCode.
 
 When you open any problem, a side panel appears next to the editor. You can ask freely
 or use the shortcut buttons for:
@@ -104,20 +107,22 @@ Chinese (Simplified) — also documented in English above.
 | Asset | Dimensions | Status | Filename / Location |
 |-------|-----------|--------|---------------------|
 | Store Icon [REQUIRED] | 128×128 PNG | ✅ Ready | `public/leetcopilot-icon-128.png` |
-| Screenshot 1 [REQUIRED] | 1280×800 or 640×400 | 🔴 Needs update | `docs/media/workspace.png` is 3444×2124 — needs re-capture at 1280×800 |
-| Screenshot 2 [RECOMMENDED] | 1280×800 or 640×400 | 🔴 Needs update | Re-screenshot popup settings in 1280×800 |
-| Screenshot 3 [RECOMMENDED] | 1280×800 or 640×400 | 🔴 Needs update | Re-screenshot streaming reply in 1280×800 |
-| Screenshot 4 | 1280×800 or 640×400 | 🔴 Needs update | Re-screenshot editor-apply result |
-| Screenshot 5 | 1280×800 or 640×400 | ⬜ Not created | — |
-| Small Promo Tile [RECOMMENDED] | 440×280 | ⬜ Not created | — |
-| Marquee Promo Tile | 1400×560 | ⬜ Not created | — |
+| Screenshot 1 [REQUIRED] | 1280×800 PNG | ✅ Ready | `docs/cws/screenshot-1-workspace.png` — Assistant panel beside the problem and editor |
+| Screenshot 2 [RECOMMENDED] | 1280×800 PNG | ✅ Ready | `docs/cws/screenshot-2-streaming.png` — Streaming answer with useful content visible |
+| Screenshot 3 [RECOMMENDED] | 1280×800 PNG | ✅ Ready | `docs/cws/screenshot-3-settings.png` — Popup settings with secrets hidden |
+| Screenshot 4 | 1280×800 or 640×400 | ⬜ Optional | Code suggestion before or after applying it |
+| Screenshot 5 | 1280×800 or 640×400 | ⬜ Optional | — |
+| Small Promo Tile [RECOMMENDED] | 440×280 PNG | ✅ Ready | `docs/cws/promo-small-440x280.png` |
+| Marquee Promo Tile | 1400×560 | ⬜ Optional | — |
 
 ### Screenshot Notes
-- The existing `docs/media/` GIFs and PNGs were captured at non-standard sizes for the
-  project README and do not match CWS 1280×800 / 640×400 requirements.
-- Recommend capturing screenshots against a 1280×800 viewport (or HiDPI equivalent)
-  with the assistant panel + editor visible.
-- Use the existing `workspace.png` as a starting reference and trim to 1280×800.
+- Capture at exactly 1280×800 (preferred) or 640×400, in PNG or JPEG format.
+- Keep the real LeetCode problem, editor, and LeetCopilot panel visible; do not use mockups.
+- Use a stable public problem and neutral sample code. Avoid profile details, browser account
+  avatars, API keys, tokens, email addresses, notifications, or unrelated extension icons.
+- Screenshot 1 should establish the complete workspace. Screenshot 2 should show a readable
+  AI answer. Screenshot 3 should show provider/model settings with the API key blank or masked.
+- Keep browser zoom and OS scaling consistent across the set. Do not stretch or upscale images.
 
 ---
 
@@ -173,6 +178,9 @@ Chinese (Simplified) — also documented in English above.
 (Raw markdown is acceptable. For a styled page, enable GitHub Pages on the repo and
 point to `https://<username>.github.io/LeetCopilot/PRIVACY` — same file.)
 
+> Submission gate: merge and push this policy to `main`, then confirm the URL returns
+> HTTP 200 before uploading the ZIP. The policy must be publicly accessible at review time.
+
 ---
 
 ## Distribution
@@ -200,8 +208,7 @@ https://github.com/Suvern/LeetCopilot
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| 0.1.0 | 2026-09-04 | Initial public release | Draft |
-| 0.1.0-cws | 2026-09-15 | Removed unused `activeTab` permission; added `PRIVACY.md` and `CHROMEWEBSTORE.md` for CWS submission | Draft |
+| 0.1.0 | 2026-09-17 | Initial Chrome Web Store submission; removed unused `activeTab`, documented permissions and data use, and specified the required store graphics. | Draft |
 
 ---
 
