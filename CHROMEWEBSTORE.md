@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — LeetCopilot
 
-> Last Updated: 2026-09-17
+> Last Updated: 2026-12-02
 
 ## Store Listing
 
@@ -10,7 +10,7 @@ LeetCopilot - AI LeetCode Assistant
 
 **Short Description**
 <!-- Max 132 characters. Shown in search results and tiles. Be specific about function. -->
-在 leetcode.cn 题目页提供 AI 编程提示、代码分析和一键应用修改，使用自己的 DeepSeek 或千问 API Key。
+在 leetcode.cn 题目页提供 AI 编程提示、代码分析和一键应用修改，自带 DeepSeek、千问等主流或自定义 API Key 即可使用。
 
 **Detailed Description**
 <!-- Max 16,000 characters. WRITE FROM A USER'S PERSPECTIVE — what the extension
@@ -18,14 +18,17 @@ LeetCopilot - AI LeetCode Assistant
 
 LeetCopilot 把一个 AI 编程助手直接放进你的 LeetCode 题目页。
 
-仅支持 leetcode.cn（中文站）。填入你自己的 DeepSeek 或 通义千问 API Key 即可使用，
-不需要注册账号，没有后端服务器。
+仅支持 leetcode.cn（中文站）。填入你自己的 API Key 即可使用，支持 DeepSeek、通义千问、
+OpenAI、Anthropic、Kimi、MiniMax、智谱 GLM、OpenRouter 以及自定义兼容接口，不需要
+注册账号，没有后端服务器。
 LeetCopilot 是独立的第三方扩展，与 LeetCode/力扣没有关联，也未获得其赞助或认可。
 
 打开任意一道题目，编辑器旁边会出现一个助手面板。你可以直接提问，也可以用快捷
 按钮一键获取：
 - 分析思路 — 拆解题目、给出关键点
 - 给出提示 — 渐进式提示，不直接给答案
+- 检查我的代码 — 指出问题与边界情况
+- 解释我的代码 — 逐段梳理逻辑
 - 优化复杂度 — 给出时间和空间复杂度更优的写法
 - 生成完整解法 — 直接产出可运行的代码
 
@@ -37,8 +40,8 @@ AI 的回复是流式的，逐字打出，不必等待。回复里的完整代�
 使用步骤：
 1. 从 Chrome 应用商店安装本扩展
 2. 打开任意一道 leetcode.cn 题目
-3. 点击工具栏的 LeetCopilot 图标，在弹窗中填入服务商（DeepSeek / 通义千问）和对应的 API Key
-4. 点击"测试连接"确认配置可用
+3. 点击工具栏的 LeetCopilot 图标，在弹窗中选择服务商（或添加自定义平台）并填入对应的 API Key
+4. 点击"测试并保存"确认配置可用
 5. 回到题目页，助手面板会自动出现，开始提问即可
 
 隐私与安全：
@@ -54,8 +57,9 @@ AI 的回复是流式的，逐字打出，不必等待。回复里的完整代�
 
 LeetCopilot puts an AI coding assistant right next to your LeetCode problem page.
 
-Currently supports leetcode.cn only. Bring your own DeepSeek or 通义千问 API key — no
-account, no backend, no telemetry.
+Currently supports leetcode.cn only. Bring your own API key (DeepSeek, 通义千问,
+OpenAI, Anthropic, Kimi, MiniMax, 智谱 GLM, OpenRouter, or a custom compatible
+endpoint) — no account, no backend, no telemetry.
 LeetCopilot is an independent third-party extension and is not affiliated with, sponsored
 by, or endorsed by LeetCode.
 
@@ -63,6 +67,8 @@ When you open any problem, a side panel appears next to the editor. You can ask 
 or use the shortcut buttons for:
 - Analyze the approach — break down the problem and surface the key insights
 - Give a hint — progressive hints without spoiling the answer
+- Check my code — spot bugs and edge cases
+- Explain my code — walk through your current implementation
 - Optimize complexity — propose a faster or leaner solution
 - Generate a full solution — drop in runnable code
 
@@ -74,9 +80,9 @@ If you want to hide LeetCode's paid "Leet" assistant, there's a toggle in the po
 How to use:
 1. Install LeetCopilot from the Chrome Web Store
 2. Open any leetcode.cn problem
-3. Click the LeetCopilot toolbar icon, pick a provider (DeepSeek / 通义千问) and paste
+3. Click the LeetCopilot toolbar icon, pick a provider (or add a custom endpoint) and paste
    your API key
-4. Click "Test connection" to verify
+4. Click "Test & Save" to verify
 5. Return to the problem — the assistant panel will appear. Start chatting.
 
 Privacy & safety:
@@ -130,11 +136,13 @@ Chinese (Simplified) — also documented in English above.
 
 | Permission | Type | Justification |
 |------------|------|---------------|
-| `storage` | permissions | Saves your provider choice, API key(s), theme/UI preferences, chat history per problem (capped at 30 messages), and capped error logs (50 entries) on your device. None of this leaves your machine except as part of a request you send to the AI provider you selected. |
+| `storage` | permissions | Saves your provider accounts, API key(s), theme/UI preferences, chat history per problem (capped at 30 messages), and redacted error logs (capped at 50 entries) on your device. None of this leaves your machine except as part of a request you send to the AI provider you selected. |
 | `scripting` | permissions | Used to write AI-suggested code edits back into LeetCode's Monaco editor (via `chrome.scripting.executeScript`) when you click "Apply" on a code block in the assistant panel. |
+| `management` | permissions | Calls `chrome.management.getSelf()` only to detect whether the extension was installed normally from Chrome Web Store or sideloaded, so update notifications route to the matching release source. |
 | `https://leetcode.cn/*` | host_permissions | Required so the content script can inject the assistant panel and read the problem page DOM (title, description, examples, constraints, tags, language, current code) on `https://leetcode.cn/problems/*` pages only. |
-| `https://api.deepseek.com/*` | host_permissions | Required to call DeepSeek's chat completions API when you select DeepSeek as the provider. The request includes your selected model, problem context, chat messages, and your API key as a Bearer token. |
-| `https://dashscope.aliyuncs.com/*` | host_permissions | Required to call DashScope (通义千问) chat completions when you select 千问 as the provider. Same payload structure as the DeepSeek host permission. |
+| `https://api.github.com/*`, `https://raw.githubusercontent.com/*` | host_permissions | Used solely for read-only extension version update checks against the public `Suvern/LeetCopilot` repository. No user data, API keys, or LeetCode content are sent. |
+| Built-in AI provider hosts (`api.deepseek.com`, `dashscope.aliyuncs.com`, `api.openai.com`, `api.anthropic.com`, `api.moonshot.cn`, `api.kimi.com`, `api.minimax.cn`, `api.minimax.io`, `open.bigmodel.cn`, `openrouter.ai`) | host_permissions | Required to call the specific AI provider selected by the user in settings. Only the active provider receives requests containing the user's selected model, problem context, chat messages, and API key. |
+| `http://*/*`, `https://*/*` | optional_host_permissions | Not granted on install. Requested per-origin at runtime only when a user explicitly configures and saves/tests a custom OpenAI-compatible or Anthropic-compatible endpoint URL. |
 
 > The `activeTab` permission that was previously declared is **not used** anywhere in
 > the source and has been removed in the version prepared for CWS submission. Tab
@@ -154,7 +162,7 @@ Chinese (Simplified) — also documented in English above.
 | Personally identifiable info | No | — | — | — |
 | Health info | No | — | — | — |
 | Financial info | No | — | — | — |
-| Authentication info (API keys) | Yes — entered by user, stored locally only | Only as Bearer token to the AI provider you selected | Authenticate requests to the AI provider | Only to the AI provider you selected, as a Bearer token in HTTPS requests |
+| Authentication info (API keys) | Yes — entered by user, stored locally only | Only as an authentication header (`Bearer` / `x-api-key`) to the AI provider you selected | Authenticate requests to the AI provider | Only to the AI provider you selected |
 | Personal communications | Yes — user prompts and AI replies | Only to your selected AI provider to generate responses | Provide the conversational assistant experience | Only to the AI provider you selected |
 | Location | No | — | — | — |
 | Web history | No | — | — | — |
@@ -208,7 +216,7 @@ https://github.com/Suvern/LeetCopilot
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| 0.1.0 | 2026-09-17 | Initial Chrome Web Store submission; removed unused `activeTab`, documented permissions and data use, and specified the required store graphics. | Draft |
+| 0.1.0 | 2026-12-02 | Initial Chrome Web Store submission (merged with multi-provider & custom endpoint support); removed unused `activeTab`, documented all permissions (`storage`, `scripting`, `management`, AI hosts, GitHub update check, optional custom hosts) and data use, and added CWS store graphics. | Draft |
 
 ---
 

@@ -1,6 +1,6 @@
 # LeetCopilot Privacy Policy / LeetCopilot 隐私政策
 
-> Last updated / 最后更新: 2026-09-15
+> Last updated / 最后更新: 2026-12-02
 
 This extension ("LeetCopilot") is open-source, free, and ad-free. It does not have a
 backend, does not collect analytics, and does not sell data. This document describes
@@ -15,12 +15,12 @@ LeetCopilot 是一款开源、免费、无广告的浏览器扩展。它没有�
 
 | Data / 数据 | Source / 来源 | Storage / 存储位置 | Sent off-device? / 是否外传 |
 |-------------|---------------|--------------------|----------------------------|
-| **API key(s) you enter / 你填写的 API Key** | User input in popup / 弹窗中用户输入 | `chrome.storage.local` (never synced) / 本地存储（不同步） | Only sent to the provider you selected (DeepSeek / 千问) as a Bearer token / 仅以 Bearer token 形式发往你选择的服务商 |
-| **LeetCode problem page content / 题目页内容** | Read from `leetcode.cn` DOM / 从 `leetcode.cn` 页面 DOM 读取 | Not stored / 不存储 | Sent to your selected AI provider with each request / 每次请求时随同提示词发往你选择的服务商 |
-| **Your editor code / 你编辑器里的代码** | Read from LeetCode's Monaco editor / 从 LeetCode 编辑器读取 | Not stored / 不存储 | Sent to your selected AI provider with each request / 每次请求时发往你选择的服务商 |
+| **API key(s) you enter / 你填写的 API Key** | User input in popup / 弹窗中用户输入 | `chrome.storage.local` (never synced) / 本地存储（不同步） | Only sent to the AI provider you selected as an authentication header (`Authorization: Bearer` or `x-api-key`) / 仅以鉴权请求头形式发往你选定的 AI 服务商 |
+| **LeetCode problem page content / 题目页内容** | Read from `leetcode.cn` DOM / 从 `leetcode.cn` 页面 DOM 读取 | Not stored / 不存储 | Sent to your selected AI provider with each request / 每次请求时随同提示词发往你选定的服务商 |
+| **Your editor code / 你编辑器里的代码** | Read from LeetCode's Monaco editor / 从 LeetCode 编辑器读取 | Not stored / 不存储 | Sent to your selected AI provider with each request / 每次请求时随同提示词发往你选定的服务商 |
 | **Chat messages (last 30 per problem) / 对话消息（每题最多保留 30 条）** | Your messages + AI replies / 你的提问 + AI 回复 | `chrome.storage.local` | Not sent anywhere except back to your selected provider during the conversation / 仅在该题会话中发回所选服务商 |
-| **Error diagnostics (capped at 50 entries) / 错误日志（最多保留 50 条）** | Auto-generated on failed requests / 请求失败时自动生成 | `chrome.storage.local` | Not sent anywhere / 不外传 |
-| **Settings (provider, model, theme, UI prefs) / 设置项（服务商、模型、主题、UI 偏好）** | User input / 用户输入 | `chrome.storage.local` | Not sent anywhere / 不外传 |
+| **Error diagnostics (capped at 50 entries) / 错误日志（最多保留 50 条）** | Auto-generated on failed requests (API keys redacted) / 请求失败时自动生成（自动脱敏密钥） | `chrome.storage.local` | Not sent anywhere / 不外传 |
+| **Settings (provider accounts, models, theme, UI prefs) / 设置项（平台账户、模型、主题、UI 偏好）** | User input / 用户输入 | `chrome.storage.local` | Not sent anywhere / 不外传 |
 
 What the extension **does not** do / 扩展**不会**做的事：
 
@@ -30,21 +30,40 @@ What the extension **does not** do / 扩展**不会**做的事：
 - No remote code execution / 不远程加载执行代码
 - No code obfuscation / 代码未混淆
 - No login, no account, no server-side profile / 无登录、无账号、无服务端档案
-- No data transmitted to anyone other than the AI provider you configured / 除你配置的服务商外不向任何第三方传输数据
+- No user data transmitted to anyone other than the AI provider you configured / 除你配置的 AI 服务商外不向任何第三方传输你的数据
 
 ---
 
 ## 2. Third-party services the extension talks to / 扩展会访问的第三方服务
 
-The extension only makes outbound HTTP requests to the AI provider you choose in the
-popup settings. The current supported providers are:
+### A. AI Providers (user-selected) / 用户选定的 AI 服务商
 
-扩展只会向你弹窗中选定的 AI 服务商发起 HTTP 请求。当前支持的服务商：
+The extension only sends problem context, code, chat messages, and your API key to the
+provider you actively select in the popup settings:
 
-| Provider / 服务商 | Endpoint / 端点 | What is sent / 传输内容 | Their policy / 对方隐私政策 |
-|-------------------|-----------------|--------------------------|------------------------------|
-| DeepSeek | `https://api.deepseek.com/chat/completions` | Problem context + editor code + chat messages + Bearer token (your API key) / 题目上下文、编辑器代码、对话消息、Bearer token（你的 API Key） | https://platform.deepseek.com/privacy |
-| 阿里云百炼 / 千问 (DashScope) | `https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions` | Same as above / 同上 | https://terms.aliyun.com/legal-agreement/terms/suit_bu1_ali_cloud/suit_bu1_ali_cloud20210728181410_website.html |
+扩展只会向你在弹窗设置中选定的 AI 服务商发送题目上下文、代码、对话消息和你的 API Key：
+
+| Provider / 服务商 | Endpoint / 端点 | Policy / 对方隐私政策 |
+|-------------------|-----------------|-----------------------|
+| DeepSeek | `https://api.deepseek.com/chat/completions` | https://platform.deepseek.com/privacy |
+| 阿里云百炼 / 千问 (DashScope) | `https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions` | https://terms.aliyun.com/legal-agreement/terms/suit_bu1_ali_cloud/suit_bu1_ali_cloud20210728181410_website.html |
+| OpenAI | `https://api.openai.com/v1/chat/completions` | https://openai.com/policies/privacy-policy |
+| Anthropic | `https://api.anthropic.com/v1/messages` | https://www.anthropic.com/legal/privacy |
+| Kimi (Moonshot / Code Plan) | `https://api.moonshot.cn/v1/chat/completions`, `https://api.kimi.com/coding/v1/chat/completions` | https://platform.moonshot.cn/docs/agreement/privacy |
+| MiniMax / MiniMax CN | `https://api.minimax.cn/v1/chat/completions`, `https://api.minimax.io/v1/chat/completions` | https://platform.minimaxi.com/document/privacy |
+| 智谱 GLM (BigModel) | `https://open.bigmodel.cn/api/paas/v4/chat/completions` | https://open.bigmodel.cn/privacy |
+| OpenRouter | `https://openrouter.ai/api/v1/chat/completions` | https://openrouter.ai/privacy |
+| Custom OpenAI / Anthropic-compatible endpoint / 自定义兼容服务商 | User-supplied Base URL (`optional_host_permissions`) / 由用户自行填入的 Base URL | Governed by the operator of the endpoint you configure / 取决于你所配置端点的服务提供方 |
+
+### B. Read-only Extension Update Check / 只读版本更新检查
+
+- `https://api.github.com/repos/Suvern/LeetCopilot/releases/latest` and
+  `https://raw.githubusercontent.com/Suvern/LeetCopilot/main/package.json` — Read-only
+  `GET` requests used to check whether a newer release of LeetCopilot is available.
+  No API keys, prompts, code, problem info, or user identifiers are sent in these
+  requests.
+- 仅发起只读 `GET` 请求用于检查是否有新版本发布，不会携带任何 API Key、对话、代码、
+  题目信息或用户标识。
 
 You can switch providers or stop using the extension at any time. Removing the extension
 deletes everything in `chrome.storage.local`.
@@ -57,16 +76,25 @@ deletes everything in `chrome.storage.local`.
 
 The extension declares the following in `manifest.json` / 扩展在 `manifest.json` 中声明：
 
-- `storage` — Save settings, API keys, chat history, and error logs locally on your
-  device. / 用于在本地保存设置、API Key、对话历史和错误日志
+- `storage` — Save settings, provider accounts/API keys, chat history, and redacted error
+  logs locally on your device. / 用于在本地保存设置、平台账户与 API Key、对话历史和脱敏错误日志
 - `scripting` — Apply AI-recommended code edits back into the LeetCode editor on
   `leetcode.cn` problem pages. / 用于把 AI 给出的代码修改写回 `leetcode.cn` 题目页编辑器
+- `management` — Call `chrome.management.getSelf()` only to check whether the extension
+  was installed from Chrome Web Store (`installType === 'normal'`) or sideloaded, so
+  update prompts point to the appropriate release channel. / 仅调用 `chrome.management.getSelf()` 判断扩展安装来源以展示合适的更新提示
 - Host permission `https://leetcode.cn/*` — Inject the assistant UI and read the
   problem/editor DOM only on LeetCode problem pages. / 用于在 LeetCode 题目页注入助手面板并读取题目/编辑器内容
-- Host permission `https://api.deepseek.com/*` — Call DeepSeek's API when you select
-  DeepSeek as the provider. / 当你选择 DeepSeek 时调用其 API
-- Host permission `https://dashscope.aliyuncs.com/*` — Call DashScope (千问) when you
-  select 千问 as the provider. / 当你选择千问时调用其 API
+- Host permissions for built-in AI providers (`api.deepseek.com`, `dashscope.aliyuncs.com`,
+  `api.openai.com`, `api.anthropic.com`, `api.moonshot.cn`, `api.kimi.com`,
+  `api.minimax.cn`, `api.minimax.io`, `open.bigmodel.cn`, `openrouter.ai`) — Call the
+  provider you selected in settings. / 仅在你在设置中选择对应平台时发起 API 请求
+- Host permissions `https://api.github.com/*` and `https://raw.githubusercontent.com/*` —
+  Read-only version update check against the public `Suvern/LeetCopilot` repository. /
+  用于对公开仓库执行只读版本更新检查
+- Optional host permissions (`http://*/*`, `https://*/*`) — Not granted at install time;
+  requested per-origin only when you explicitly add and test/save a custom AI endpoint. /
+  安装时不授予；仅当你主动添加并测试/保存自定义 AI 接口域名时按需申请该域名权限
 
 ---
 
