@@ -17,41 +17,103 @@ export function mountHost() {
   if (layout && host.parentElement !== layout) layout.append(host);
 }
 
-const EDGE_PADDING = 10;
-const TOP_OFFSET = 2;
-const PANEL_GAP = 6;
+const DEFAULT_EDGE_PADDING = 10;
+const DEFAULT_PANEL_GAP = 8;
+export const PILL_EDGE_TRAVEL = 28;
+export const PILL_BOTTOM_INSET = 10;
+
+function setStyleIfChanged(target: CSSStyleDeclaration, prop: 'position' | 'top' | 'left' | 'bottom' | 'right' | 'width' | 'height' | 'zIndex', value: string) {
+  if (target[prop] !== value) target[prop] = value;
+}
+
+interface LayoutMetrics {
+  topOffset: number;
+  bottomOffset: number;
+  outerRight: number;
+  workbenchRightPad: number;
+}
+
+function measureLayoutMetrics(layout: HTMLElement, workbench: HTMLElement): LayoutMetrics {
+  const layoutRect = layout.getBoundingClientRect();
+  const workbenchRect = workbench.getBoundingClientRect();
+  const tabsetRects = Array.from(workbench.querySelectorAll<HTMLElement>('.flexlayout__tabset'))
+    .map((element) => element.getBoundingClientRect())
+    .filter((rect) => rect.width > 20 && rect.height > 20);
+
+  if (!tabsetRects.length || layoutRect.height <= 0) {
+    return {
+      topOffset: 0,
+      bottomOffset: DEFAULT_EDGE_PADDING,
+      outerRight: DEFAULT_EDGE_PADDING,
+      workbenchRightPad: DEFAULT_EDGE_PADDING + DEFAULT_PANEL_GAP,
+    };
+  }
+
+  const maxRight = Math.max(...tabsetRects.map((rect) => rect.right));
+  const minLeft = Math.min(...tabsetRects.map((rect) => rect.left));
+  const rightColumn = tabsetRects.filter((rect) => maxRight - rect.right <= 16);
+  const leftColumn = tabsetRects.filter((rect) => rect.right < maxRight - 40);
+
+  const colTop = Math.min(...rightColumn.map((rect) => rect.top));
+  const colBottom = Math.max(...rightColumn.map((rect) => rect.bottom));
+  const topOffset = Math.max(0, Math.round(colTop - layoutRect.top));
+  const bottomOffset = Math.max(0, Math.round(layoutRect.bottom - colBottom));
+
+  const outerLeft = Math.round(minLeft - layoutRect.left);
+  const outerRight = outerLeft >= 4 && outerLeft <= 24 ? outerLeft : DEFAULT_EDGE_PADDING;
+
+  const rightColMinLeft = Math.min(...rightColumn.map((rect) => rect.left));
+  const leftColMaxRight = leftColumn.length ? Math.max(...leftColumn.map((rect) => rect.right)) : rightColMinLeft;
+  const columnGap = leftColumn.length
+    ? Math.max(4, Math.min(16, Math.round(rightColMinLeft - leftColMaxRight)))
+    : DEFAULT_PANEL_GAP;
+
+  const flexRightInset = Math.max(0, Math.min(20, Math.round(workbenchRect.right - maxRight)));
+  const workbenchRightPad = outerRight + Math.max(0, columnGap - flexRightInset);
+
+  return { topOffset, bottomOffset, outerRight, workbenchRightPad };
+}
 
 export function syncLayout() {
   const layout = host.parentElement as HTMLElement | null;
   const workbench = layout?.querySelector<HTMLElement>(':scope > .flexlayout__layout');
   if (!layout || !workbench) return;
+
+  const layoutStyle = getComputedStyle(layout);
+  const padTop = `${parseFloat(layoutStyle.paddingTop) || 0}px`;
+  const padLeft = `${parseFloat(layoutStyle.paddingLeft) || 0}px`;
+  const padBottom = `${parseFloat(layoutStyle.paddingBottom) || 0}px`;
+  const padRight = parseFloat(layoutStyle.paddingRight) || 0;
+
+  setStyleIfChanged(layout.style, 'position', 'relative');
+  setStyleIfChanged(workbench.style, 'position', 'absolute');
+  setStyleIfChanged(workbench.style, 'top', padTop);
+  setStyleIfChanged(workbench.style, 'left', padLeft);
+  setStyleIfChanged(workbench.style, 'bottom', padBottom);
+  setStyleIfChanged(workbench.style, 'width', 'auto');
+
+  const metrics = measureLayoutMetrics(layout, workbench);
   const isActive = host.dataset.open !== 'false' || host.dataset.closing === 'true';
-  layout.style.position = 'relative';
-  workbench.style.position = 'absolute';
-  workbench.style.top = '0';
-  workbench.style.left = '0';
-  workbench.style.bottom = '0';
-  workbench.style.width = 'auto';
 
   if (isActive) {
-    const sidebarWidth = host.offsetWidth || 408;
-    workbench.style.right = `${sidebarWidth + EDGE_PADDING + PANEL_GAP}px`;
-    host.style.position = 'absolute';
-    host.style.top = `${TOP_OFFSET}px`;
-    host.style.right = `${EDGE_PADDING}px`;
-    host.style.bottom = `${EDGE_PADDING}px`;
-    host.style.height = 'auto';
-    host.style.zIndex = '';
+    const sidebarWidth = parseFloat(host.style.width) || host.offsetWidth || 408;
+    setStyleIfChanged(workbench.style, 'right', `${sidebarWidth + metrics.workbenchRightPad}px`);
+    setStyleIfChanged(host.style, 'position', 'absolute');
+    setStyleIfChanged(host.style, 'top', `${metrics.topOffset}px`);
+    setStyleIfChanged(host.style, 'right', `${metrics.outerRight}px`);
+    setStyleIfChanged(host.style, 'bottom', `${metrics.bottomOffset}px`);
+    setStyleIfChanged(host.style, 'height', 'auto');
+    setStyleIfChanged(host.style, 'zIndex', '');
     return;
   }
 
-  workbench.style.right = '0px';
-  host.style.position = 'absolute';
-  host.style.top = 'auto';
-  host.style.right = '18px';
-  host.style.bottom = '18px';
-  host.style.height = 'auto';
-  host.style.zIndex = '20';
+  setStyleIfChanged(workbench.style, 'right', `${padRight}px`);
+  setStyleIfChanged(host.style, 'position', 'absolute');
+  setStyleIfChanged(host.style, 'top', 'auto');
+  setStyleIfChanged(host.style, 'right', `${metrics.outerRight + PILL_EDGE_TRAVEL}px`);
+  setStyleIfChanged(host.style, 'bottom', `${metrics.bottomOffset + PILL_BOTTOM_INSET}px`);
+  setStyleIfChanged(host.style, 'height', 'auto');
+  setStyleIfChanged(host.style, 'zIndex', '20');
 }
 
 export function resetLayout() {

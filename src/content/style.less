@@ -80,7 +80,7 @@
   height: 100%;
   min-width: 0;
   flex-direction: column;
-  overflow: hidden;
+  overflow: visible;
   border-radius: 8px;
   color: var(--ll-fg);
   font:
@@ -1539,34 +1539,53 @@ textarea:focus-visible {
   border-radius: inherit;
   background: var(--ll-bg);
   box-sizing: border-box;
-  transform-origin: bottom right;
-  opacity: 1;
-  transform: translate(0, 0) scale(1);
-  transition:
-    opacity 180ms var(--ease-out),
-    transform 340ms var(--ease-spring);
+  transform-origin: 100% 100%;
+  will-change: transform, opacity;
+}
 
-  @starting-style {
-    opacity: 0;
-    transform: translate(12px, 16px) scale(0.93);
+.edge-impact-line {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 15;
+  width: 3px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to top,
+    var(--ll-accent) 0%,
+    color-mix(in srgb, var(--ll-accent) 55%, #fff) 45%,
+    transparent 100%
+  );
+  box-shadow: 0 0 12px color-mix(in srgb, var(--ll-accent) 45%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: 100% 100%;
+  will-change: transform, opacity;
+}
+
+.is-opening {
+  .reopen {
+    position: absolute;
+    right: 28px;
+    bottom: 10px;
+    z-index: 20;
+    pointer-events: none;
+    transition: none;
   }
 }
 
 .is-closing {
   .leetcopilot-tabset {
     pointer-events: none;
-    opacity: 0;
-    transform: translate(12px, 16px) scale(0.93);
-    transition:
-      opacity 170ms var(--ease-out),
-      transform 200ms var(--ease-out);
   }
 
   .reopen {
     position: absolute;
-    right: 8px;
-    bottom: 8px;
-    z-index: 12;
+    right: 28px;
+    bottom: 10px;
+    z-index: 20;
+    transition: none;
   }
 }
 
@@ -1592,16 +1611,11 @@ textarea:focus-visible {
   font-weight: 650;
   white-space: nowrap;
   transform-origin: center;
+  will-change: transform, opacity;
   transition:
-    opacity 180ms var(--ease-out),
-    transform 300ms var(--ease-spring),
     border-color 150ms ease,
-    box-shadow 180ms ease;
-
-  @starting-style {
-    opacity: 0;
-    transform: scale(0.86);
-  }
+    box-shadow 180ms ease,
+    transform 220ms var(--ease-out);
 
   &.is-busy {
     border-color: var(--ll-accent);
@@ -1637,7 +1651,7 @@ textarea:focus-visible {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .reopen:hover {
+  .leetcopilot.is-collapsed .reopen:hover {
     border-color: var(--ll-accent);
     box-shadow:
       0 10px 28px rgb(0 0 0 / 18%),
@@ -1720,6 +1734,7 @@ textarea:focus-visible {
   }
 
   .leetcopilot-tabset,
+  .edge-impact-line,
   .reopen,
   .quick-settings,
   .scroll-bottom-btn,
@@ -1734,8 +1749,6 @@ textarea:focus-visible {
   }
 
   @starting-style {
-    .leetcopilot-tabset,
-    .reopen,
     .quick-settings,
     .scroll-bottom-btn,
     .user-bubble,

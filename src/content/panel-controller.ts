@@ -16,6 +16,7 @@ export interface PanelController {
   messages: Accessor<ChatMessage[]>;
   draft: Accessor<string>;
   open: Accessor<boolean>;
+  opening: Accessor<boolean>;
   closing: Accessor<boolean>;
   busy: Accessor<boolean>;
   error: Accessor<string>;
@@ -38,6 +39,8 @@ export interface PanelController {
   isAtBottom: Accessor<boolean>;
   setDraft: (value: string) => void;
   setOpen: (value: boolean) => void;
+  finishOpening: () => void;
+  finishClosing: () => void;
   setShowErrorLogs: (value: boolean) => void;
   clearError: () => void;
   refresh: () => Promise<void>;
@@ -64,6 +67,7 @@ export function createPanelController(): PanelController {
   const [messages, setMessages] = createSignal<ChatMessage[]>([]);
   const [draft, setDraft] = createSignal('');
   const [open, setOpenSignal] = createSignal(true);
+  const [opening, setOpening] = createSignal(false);
   const [closing, setClosing] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal('');
@@ -96,20 +100,56 @@ export function createPanelController(): PanelController {
   let historySaveTimer: ReturnType<typeof setTimeout> | undefined;
   let copyTimer: ReturnType<typeof setTimeout> | undefined;
   let applyTimer: ReturnType<typeof setTimeout> | undefined;
+  let openTimer: ReturnType<typeof setTimeout> | undefined;
   let closeTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const setOpen = (next: boolean) => {
+  const clearTransitionTimers = () => {
+    if (openTimer !== undefined) {
+      clearTimeout(openTimer);
+      openTimer = undefined;
+    }
     if (closeTimer !== undefined) {
       clearTimeout(closeTimer);
       closeTimer = undefined;
     }
+  };
+
+  const finishOpening = () => {
+    if (openTimer !== undefined) {
+      clearTimeout(openTimer);
+      openTimer = undefined;
+    }
+    setOpening(false);
+  };
+
+  const finishClosing = () => {
+    if (closeTimer !== undefined) {
+      clearTimeout(closeTimer);
+      closeTimer = undefined;
+    }
+    setClosing(false);
+  };
+
+  const setOpen = (next: boolean) => {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    clearTransitionTimers();
     if (next) {
+      if (open() && !closing()) return;
       setClosing(false);
       setOpenSignal(true);
+      if (reduced) {
+        setOpening(false);
+        return;
+      }
+      setOpening(true);
+      openTimer = setTimeout(() => {
+        openTimer = undefined;
+        setOpening(false);
+      }, 650);
       return;
     }
     if (!open() && !closing()) return;
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    setOpening(false);
     setOpenSignal(false);
     if (reduced) {
       setClosing(false);
@@ -119,7 +159,7 @@ export function createPanelController(): PanelController {
     closeTimer = setTimeout(() => {
       closeTimer = undefined;
       setClosing(false);
-    }, 210);
+    }, 450);
   };
 
   const cancelPendingHistorySave = () => {
@@ -475,24 +515,31 @@ export function createPanelController(): PanelController {
       if (mutationTimer !== undefined) return;
       mutationTimer = setTimeout(() => {
         mutationTimer = undefined;
+        syncLayout();
         syncNativeLeet(hideNativeLeet());
         void syncContext();
       }, 250);
     });
     observer.observe(document.body, { childList: true, subtree: true });
-    const hydration = setTimeout(() => void syncContext(), 1200);
+    const hydration = setTimeout(() => { syncLayout(); void syncContext(); }, 1200);
     const resizeObserver = new ResizeObserver(syncLayout);
     resizeObserver.observe(host);
+    const layoutEl = host.parentElement;
+    const workbenchEl = layoutEl?.querySelector<HTMLElement>(':scope > .flexlayout__layout');
+    if (layoutEl) resizeObserver.observe(layoutEl);
+    if (workbenchEl) resizeObserver.observe(workbenchEl);
+    window.addEventListener('resize', syncLayout);
     onCleanup(() => {
       chatPort?.disconnect();
       chatPort = undefined;
       cancelPendingHistorySave();
       if (copyTimer !== undefined) clearTimeout(copyTimer);
       if (applyTimer !== undefined) clearTimeout(applyTimer);
-      if (closeTimer !== undefined) clearTimeout(closeTimer);
+      clearTransitionTimers();
       chrome.storage.onChanged.removeListener(storageListener);
       document.removeEventListener('keydown', clearShortcut, true);
       window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('resize', syncLayout);
       observer.disconnect();
       resizeObserver.disconnect();
       clearTimeout(hydration);
@@ -527,12 +574,13 @@ export function createPanelController(): PanelController {
     host.dataset.closing = isClosing ? 'true' : 'false';
     host.style.width = active ? `${width()}px` : 'auto';
     syncLayout();
+    requestAnimationFrame(syncLayout);
     if (isOpen && stickToBottom) requestAnimationFrame(() => performScrollToBottom(false));
   });
 
   return {
-    context, messages, draft, open, closing, busy, error, errorLogs, errorLogId, showErrorLogs, receivedToken, width, isResizing, theme, hideNativeLeet, providerLabel, modelName, hasApiKey, updateAvailable, latestVersion, useChromeWebStore, copiedId, appliedId, isAtBottom,
-    setDraft, setOpen, setShowErrorLogs, clearError, refresh, send, cancel, applyCode, resize, resetWidth, toggleTheme, toggleHideNativeLeet,
+    context, messages, draft, open, opening, closing, busy, error, errorLogs, errorLogId, showErrorLogs, receivedToken, width, isResizing, theme, hideNativeLeet, providerLabel, modelName, hasApiKey, updateAvailable, latestVersion, useChromeWebStore, copiedId, appliedId, isAtBottom,
+    setDraft, setOpen, finishOpening, finishClosing, setShowErrorLogs, clearError, refresh, send, cancel, applyCode, resize, resetWidth, toggleTheme, toggleHideNativeLeet,
     copy: async (text, feedbackId = 'message') => {
       await navigator.clipboard.writeText(text);
       if (copyTimer !== undefined) clearTimeout(copyTimer);
