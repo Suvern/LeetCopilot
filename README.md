@@ -10,10 +10,12 @@
 ## 功能
 
 - 基于当前题目、编程语言和当前代码提问，助手栏会流式输出思路和解法
+- 支持一键将完整解法或局部 diff 修改应用到编辑器（支持撤销）
 - 隐藏 LeetCode 需要付费的 "Leet" 助手
-- 支持切换浅/深色模式
+- 支持跟随系统、浅色和深色模式，支持快捷设置面板与自定义宽度记忆
 - 支持保存多个 API 平台并能随时切换
 - 支持自定义兼容 `OpenAI Chat Completions` 或 `Anthropic Messages` 的平台
+- 支持自动检查 GitHub Releases / Chrome Web Store 新版本并提示更新
 
 LeetCopilot 没有后端和服务器，在弹窗中填写 API 密钥后，密钥会保存在 Chrome 的扩展本地存储中，无需担心泄露
 
@@ -32,7 +34,7 @@ LeetCopilot 没有后端和服务器，在弹窗中填写 API 密钥后，密钥
 
 ## 支持语言
 
-支持 `C`、`C++`、`Java`、`JavaScript` 和 `Python`
+支持 `C`、`C++`、`Java`、`JavaScript`、`TypeScript` 和 `Python`
 
 
 ## 预览

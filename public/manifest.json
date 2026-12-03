@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LeetCopilot - AI LeetCode Assistant",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "在 leetcode.cn 题目页面提供中文 AI 编程助手。",
   "permissions": ["storage", "scripting", "management"],
   "host_permissions": ["https://leetcode.cn/*", "https://api.github.com/*", "https://raw.githubusercontent.com/*", "https://api.deepseek.com/*", "https://dashscope.aliyuncs.com/*", "https://api.openai.com/*", "https://api.anthropic.com/*", "https://api.moonshot.cn/*", "https://api.kimi.com/*", "https://api.minimax.cn/*", "https://api.minimax.io/*", "https://open.bigmodel.cn/*", "https://openrouter.ai/*"],

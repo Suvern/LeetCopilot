@@ -1,6 +1,6 @@
 {
   "name": "leetcopilot",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "chromeWebStoreUrl": "",
   "type": "module",
@@ -37,6 +37,7 @@
     "dompurify": "^3.2.6",
     "lucide-solid": "^0.468.0",
     "marked": "^16.1.2",
+    "motion": "^14.14.0",
     "solid-js": "^1.9.9"
   },
   "devDependencies": {

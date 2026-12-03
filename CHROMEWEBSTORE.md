@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — LeetCopilot
 
-> Last Updated: 2026-12-02
+> Last Updated: 2026-12-03
 
 ## Store Listing
 
@@ -216,7 +216,7 @@ https://github.com/Suvern/LeetCopilot
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| 0.1.0 | 2026-12-02 | Initial Chrome Web Store submission (merged with multi-provider & custom endpoint support); removed unused `activeTab`, documented all permissions (`storage`, `scripting`, `management`, AI hosts, GitHub update check, optional custom hosts) and data use, and added CWS store graphics. | Draft |
+| 0.2.0 | 2026-12-03 | Chrome Web Store release (multi-provider accounts, custom OpenAI/Anthropic endpoints, UI/UX polish with Shadow DOM isolation, multi-hunk diff patching, update check); removed unused `activeTab`, documented all permissions (`storage`, `scripting`, `management`, AI hosts, GitHub update check, optional custom hosts) and data use, and added CWS store graphics. | Draft |
 
 ---
 
