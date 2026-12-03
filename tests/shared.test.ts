@@ -2,10 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'solid-js';
 import { extractCodeAction, extractCodeBlock, normalizeLanguage, problemId, replaceLines } from '../src/shared/parse';
 import { parseSseEvent, parseSseLine } from '../src/shared/stream';
-import { buildKeyTestBody, buildStreamingBody, getProviderAdapter } from '../src/shared/provider-protocol';
-import { getProviderPreset, PROVIDERS } from '../src/shared/providers';
+import { buildKeyTestBody, buildStreamingBody, getProviderAdapter, normalizeAnthropicMessages } from '../src/shared/provider-protocol';
+import { customEndpoint, getProviderPreset, PROVIDERS } from '../src/shared/providers';
 import { streamAttempt, testProviderKey } from '../src/background/provider-client';
-import { redactSavedSecrets, reportError } from '../src/background/diagnostics';
+import { cancelChat, streamChat } from '../src/background/chat-service';
+import { checkVersion, isAuthorizedRequest } from '../src/background/message-router';
+import { redactSavedSecrets, redactSecrets, reportError } from '../src/background/diagnostics';
 import { buildContext, shortcutInstruction, userPrompt } from '../src/shared/prompt';
 import { getActiveAccount } from '../src/shared/settings';
 import { migrateSettings } from '../src/shared/settings-migration';
@@ -527,13 +529,141 @@ describe('shared helpers', () => {
     });
     await controller.testAndSave();
 
-    expect(controller.status()).toEqual({ kind: 'error', message: 'Base URL 必须是有效的 HTTP 或 HTTPS 地址，且不能包含查询参数或凭据。' });
+    expect(controller.status()).toEqual({ kind: 'error', message: 'Base URL 必须是有效的 HTTPS 地址（本地调试可使用 http://localhost），且不能包含查询参数或凭据。' });
     expect(request).not.toHaveBeenCalled();
     expect(sendMessage).not.toHaveBeenCalled();
     dispose();
   });
+  it('restricts plaintext HTTP custom endpoints to loopback hosts and blocks metadata IPs', () => {
+    expect(customEndpoint('http://localhost:11434/v1', 'openai-chat')).toBe('http://localhost:11434/v1/chat/completions');
+    expect(customEndpoint('http://127.0.0.1:8080/v1', 'openai-chat')).toBe('http://127.0.0.1:8080/v1/chat/completions');
+    expect(customEndpoint('http://remote.example.com/v1', 'openai-chat')).toBeUndefined();
+    expect(customEndpoint('http://169.254.169.254/latest', 'openai-chat')).toBeUndefined();
+    expect(customEndpoint('https://0.0.0.0/v1', 'openai-chat')).toBeUndefined();
+    expect(customEndpoint('https://api.example.com/v1', 'openai-chat')).toBe('https://api.example.com/v1/chat/completions');
+  });
+  it('does not leak custom fields to root settings and retains empty-model custom drafts', () => {
+    let controller!: ReturnType<typeof createSettingsController>;
+    let dispose!: () => void;
+    vi.stubGlobal('chrome', { storage: { local: { get: async () => ({}), set: vi.fn() } } });
+    createRoot((rootDispose) => {
+      controller = createSettingsController();
+      controller.createCustomProvider();
+      controller.update('customName', '草稿平台');
+      controller.update('customBaseUrl', 'https://draft.example.com/v1');
+      dispose = rootDispose;
+    });
+    const current = controller.settings() as unknown as Record<string, unknown>;
+    expect(current.customName).toBeUndefined();
+    expect(current.customBaseUrl).toBeUndefined();
+    const migrated = migrateSettings({
+      activeProviderId: controller.settings().activeProviderId,
+      accounts: controller.settings().accounts,
+    });
+    expect(migrated.accounts[controller.settings().activeProviderId]).toMatchObject({
+      customName: '草稿平台',
+      customBaseUrl: 'https://draft.example.com/v1',
+      model: '',
+    });
+    dispose();
+  });
+  it('enforces sender context authorization per message type', () => {
+    vi.stubGlobal('chrome', { runtime: { id: 'ext-id', getURL: (path: string) => `chrome-extension://ext-id/${path}` } });
+    const popupSender = { id: 'ext-id', url: 'chrome-extension://ext-id/src/popup/index.html' } as chrome.runtime.MessageSender;
+    const leetcodeSender = { id: 'ext-id', tab: { id: 1, url: 'https://leetcode.cn/problems/two-sum/' } as chrome.tabs.Tab, url: 'https://leetcode.cn/problems/two-sum/' } as chrome.runtime.MessageSender;
+    const otherTabSender = { id: 'ext-id', tab: { id: 2, url: 'https://evil.example.com/' } as chrome.tabs.Tab, url: 'https://evil.example.com/' } as chrome.runtime.MessageSender;
+
+    expect(isAuthorizedRequest('test-key', popupSender)).toBe(true);
+    expect(isAuthorizedRequest('test-key', leetcodeSender)).toBe(false);
+    expect(isAuthorizedRequest('read-editor', leetcodeSender)).toBe(true);
+    expect(isAuthorizedRequest('apply-code', leetcodeSender)).toBe(true);
+    expect(isAuthorizedRequest('read-editor', popupSender)).toBe(false);
+    expect(isAuthorizedRequest('chat', otherTabSender)).toBe(false);
+    expect(isAuthorizedRequest('check-version', leetcodeSender)).toBe(true);
+  });
+  it('skips GitHub update checks for Chrome Web Store normal installs and caches sideloaded checks', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ tag_name: 'v0.1.0', html_url: 'https://github.com/Suvern/LeetCopilot/releases/tag/v0.1.0' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const stored: Record<string, unknown> = {};
+    let installType = 'normal';
+    vi.stubGlobal('chrome', {
+      runtime: { getManifest: () => ({ version: '0.1.0' }) },
+      management: { getSelf: async () => ({ installType }) },
+      storage: {
+        local: {
+          get: async (key: string) => ({ [key]: stored[key] }),
+          set: async (values: Record<string, unknown>) => Object.assign(stored, values),
+        },
+      },
+    });
+
+    await expect(checkVersion()).resolves.toEqual({ ok: true, updateAvailable: false, currentVersion: '0.1.0' });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    installType = 'development';
+    await expect(checkVersion()).resolves.toMatchObject({ ok: true, updateAvailable: false, currentVersion: '0.1.0', latestVersion: 'v0.1.0' });
+    await expect(checkVersion()).resolves.toMatchObject({ ok: true, updateAvailable: false, currentVersion: '0.1.0', latestVersion: 'v0.1.0' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it('keeps untrusted problem context out of the system role and merges consecutive Anthropic user messages', async () => {
+    expect(normalizeAnthropicMessages([
+      { role: 'user', content: 'first' },
+      { role: 'user', content: 'second' },
+      { role: 'assistant', content: 'reply' },
+    ])).toEqual([
+      { role: 'user', content: 'first\n\nsecond' },
+      { role: 'assistant', content: 'reply' },
+    ]);
+
+    const fetchMock = vi.fn().mockResolvedValue(new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n'));
+        controller.close();
+      },
+    }), { status: 200, statusText: 'OK' }));
+    vi.stubGlobal('fetch', fetchMock);
+    const config = getProviderPreset('openai')!;
+    await streamAttempt({
+      ...chatRequest,
+      messages: [{ id: 'u1', role: 'user', content: '提示', createdAt: 1 }],
+    }, { providerId: 'openai', apiKey: 'key', model: 'gpt-4.1-mini' }, config, new AbortController(), async () => {});
+
+    const payload = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string) as { messages: Array<{ role: string; content: string }> };
+    expect(payload.messages[0].role).toBe('system');
+    expect(payload.messages[0].content).not.toContain('找出目标和');
+    expect(payload.messages[1].role).toBe('user');
+    expect(payload.messages[1].content).toContain('找出目标和');
+    expect(payload.messages[2].role).toBe('assistant');
+    expect(payload.messages[3].role).toBe('user');
+  });
+  it('cancels streamChat even if cancelChat arrives while settings are loading', async () => {
+    let resolveStorage: ((value: Record<string, unknown>) => void) | undefined;
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('chrome', {
+      storage: {
+        local: {
+          get: () => new Promise<Record<string, unknown>>((resolve) => { resolveStorage = resolve; }),
+        },
+      },
+    });
+    const sendEvent = vi.fn();
+    const pending = streamChat({ ...chatRequest, requestId: 'race-1' }, 1, sendEvent);
+    cancelChat('race-1');
+    resolveStorage?.({ 'leet-copilot:settings': { activeProviderId: 'deepseek', accounts: { deepseek: { providerId: 'deepseek', apiKey: 'k', model: 'm' } } } });
+    await pending;
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(sendEvent).not.toHaveBeenCalled();
+  });
+  it('redacts both raw and URL-encoded API keys', () => {
+    expect(redactSecrets('token=abc+123/xyz and abc%2B123%2Fxyz', 'abc+123/xyz')).toBe('token=[已隐藏 API Key] and [已隐藏 API Key]');
+  });
   it('includes problem context in user prompts', () => expect(userPrompt(problem, '分析')).toContain('当前代码'));
   it('uses the selected language in context', () => expect(buildContext(problem)).toContain('语言：Python'));
+  it('escapes nested triple backticks in buildContext fences', () => {
+    const context = buildContext({ ...problem, code: 'const x = "```";' });
+    expect(context).toContain('````Python');
+  });
   it('keeps analysis shortcuts code-free', () => {
     const instruction = shortcutInstruction('分析思路');
     expect(instruction).toContain('不要给出任何代码');
@@ -551,7 +681,30 @@ describe('shared helpers', () => {
   it('selects an implementation block over a formula block', () => expect(extractCodeBlock('公式：\n```text\nmissing(i) = arr[i] - i - 1\n```\n实现：\n```typescript\nfunction solve() { return 1; }\n```')).toContain('function solve'));
   it('keeps the first complete implementation when an answer includes alternatives', () => expect(extractCodeBlock('```typescript\nfunction binarySearch() {\n  while (true) return 1;\n}\n```\n```typescript\nfunction linear() { return 1; }\n```')).toContain('binarySearch'));
   it('extracts a full-code action', () => expect(extractCodeAction('```typescript leetcopilot-full\nconst answer = 42;\n```')).toEqual({ kind: 'full', code: 'const answer = 42;' }));
+  it('does not misclassify full code preceded by a prose line reference as a single-line patch', () => {
+    const answer = '第 10 行边界判断有误，完整修复代码如下：\n```typescript\nfunction solve() {\n  return 42;\n}\n```';
+    expect(extractCodeAction(answer)).toEqual({ kind: 'full', code: 'function solve() {\n  return 42;\n}' });
+  });
   it('extracts a line patch from a unified diff', () => expect(extractCodeAction('```diff\n@@ -2,2 +2,2 @@\n old line\n-old value\n+new value\n```')).toEqual({ kind: 'patch', startLine: 2, endLine: 3, code: 'old line\nnew value' }));
+  it('extracts pure-insertion and multi-hunk unified diffs', () => {
+    expect(extractCodeAction('```diff\n@@ -5,0 +6,2 @@\n+const a = 1;\n+const b = 2;\n```')).toEqual({
+      kind: 'patch',
+      startLine: 6,
+      endLine: 6,
+      code: 'const a = 1;\nconst b = 2;',
+      edits: [{ startLine: 6, endLine: 5, code: 'const a = 1;\nconst b = 2;' }],
+    });
+    expect(extractCodeAction('```diff\n@@ -1,1 +1,1 @@\n-old1\n+new1\n@@ -5,1 +5,1 @@\n-old5\n+new5\n```')).toEqual({
+      kind: 'patch',
+      startLine: 1,
+      endLine: 1,
+      code: 'new1\nnew5',
+      edits: [
+        { startLine: 1, endLine: 1, code: 'new1', expectedOldLines: ['old1'] },
+        { startLine: 5, endLine: 5, code: 'new5', expectedOldLines: ['old5'] },
+      ],
+    });
+  });
   it('extracts a single-line patch from an explicitly numbered code block', () => expect(extractCodeAction('修改第 5 行：\n```typescript\nreturn answer;\n```')).toEqual({ kind: 'patch', startLine: 5, endLine: 5, code: 'return answer;' }));
   it('rejects an ambiguous partial block', () => expect(extractCodeAction('```typescript patch\nreturn answer;\n```')).toBeNull());
   it('replaces only the requested lines', () => expect(replaceLines('one\ntwo\nthree\nfour', 2, 3, 'new\nlines')).toBe('one\nnew\nlines\nfour'));

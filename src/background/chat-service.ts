@@ -1,23 +1,43 @@
 import { getSettings } from '../shared/storage';
 import { getProviderPreset } from '../shared/providers';
 import { getActiveAccount } from '../shared/settings';
-import type { ChatRequest } from '../shared/messages';
+import type { BackgroundEvent, ChatRequest } from '../shared/messages';
 import { ProviderRequestError, reportError, type ErrorDiagnostic } from './diagnostics';
 import { sendToTab } from './messenger';
 import { FIRST_TOKEN_TIMEOUT_MS, StreamStartTimeoutError, streamAttempt } from './provider-client';
 
-const MAX_FIRST_TOKEN_ATTEMPTS = 2;
+const MAX_FIRST_TOKEN_ATTEMPTS = 1;
+const MAX_CANCELLED_CACHE = 100;
 const controllers = new Map<string, AbortController>();
 const cancelledRequests = new Set<string>();
 
 export function cancelChat(requestId: string) {
+  if (!requestId) return;
+  if (cancelledRequests.size >= MAX_CANCELLED_CACHE) {
+    const oldest = cancelledRequests.values().next().value;
+    if (oldest) cancelledRequests.delete(oldest);
+  }
   cancelledRequests.add(requestId);
   controllers.get(requestId)?.abort();
   controllers.delete(requestId);
 }
 
-export async function streamChat(request: ChatRequest, tabId?: number) {
+export async function streamChat(
+  request: ChatRequest,
+  tabId?: number,
+  sendEvent: (event: BackgroundEvent, tabId?: number) => Promise<void> = sendToTab,
+) {
+  if (cancelledRequests.has(request.requestId)) {
+    cancelledRequests.delete(request.requestId);
+    return;
+  }
+
   const settings = await getSettings();
+  if (cancelledRequests.has(request.requestId)) {
+    cancelledRequests.delete(request.requestId);
+    return;
+  }
+
   const providerId = settings.activeProviderId;
   const account = getActiveAccount(settings);
   const config = getProviderPreset(providerId, account);
@@ -31,7 +51,7 @@ export async function streamChat(request: ChatRequest, tabId?: number) {
       model,
       endpoint: config?.endpoint,
       attempts: 0,
-    }, sendToTab);
+    }, sendEvent);
     return;
   }
 
@@ -43,11 +63,10 @@ export async function streamChat(request: ChatRequest, tabId?: number) {
       model,
       endpoint: config.endpoint,
       attempts: 0,
-    }, sendToTab);
+    }, sendEvent);
     return;
   }
 
-  cancelledRequests.delete(request.requestId);
   try {
     const retryDetails: string[] = [];
     for (let attempt = 1; attempt <= MAX_FIRST_TOKEN_ATTEMPTS; attempt += 1) {
@@ -55,15 +74,16 @@ export async function streamChat(request: ChatRequest, tabId?: number) {
       const controller = new AbortController();
       controllers.set(request.requestId, controller);
       try {
-        await streamAttempt(request, account, config, controller, async (text) => sendToTab({ type: 'delta', requestId: request.requestId, text }, tabId));
-        await sendToTab({ type: 'done', requestId: request.requestId }, tabId);
+        await streamAttempt(request, account, config, controller, async (text) => sendEvent({ type: 'delta', requestId: request.requestId, text }, tabId));
+        if (cancelledRequests.has(request.requestId)) return;
+        await sendEvent({ type: 'done', requestId: request.requestId }, tabId);
         return;
       } catch (error) {
-        if ((error as Error).name === 'AbortError' && !controllers.has(request.requestId)) return;
+        if ((error as Error).name === 'AbortError' && (!controllers.has(request.requestId) || cancelledRequests.has(request.requestId))) return;
         if (error instanceof StreamStartTimeoutError) {
           retryDetails.push(`尝试 ${attempt}/${MAX_FIRST_TOKEN_ATTEMPTS}\n${error.details}`);
           if (attempt === MAX_FIRST_TOKEN_ATTEMPTS) {
-            throw new ProviderRequestError(`${config.label} 未能在 ${FIRST_TOKEN_TIMEOUT_MS / 1000} 秒内开始流式响应，已重试 ${MAX_FIRST_TOKEN_ATTEMPTS - 1} 次。`, {
+            throw new ProviderRequestError(`${config.label} 未能在 ${FIRST_TOKEN_TIMEOUT_MS / 1000} 秒内开始流式响应。`, {
               kind: 'timeout',
               details: retryDetails.join('\n\n'),
               attempts: attempt,
@@ -84,7 +104,7 @@ export async function streamChat(request: ChatRequest, tabId?: number) {
       }
     }
   } catch (error) {
-    if ((error as Error).name === 'AbortError') return;
+    if ((error as Error).name === 'AbortError' || cancelledRequests.has(request.requestId)) return;
     const diagnostic: ErrorDiagnostic = error instanceof ProviderRequestError
       ? { message: error.message, ...error.diagnostic }
       : { message: error instanceof Error ? error.message : String(error), kind: 'network', details: error instanceof Error ? error.stack || error.message : String(error) };
@@ -93,7 +113,7 @@ export async function streamChat(request: ChatRequest, tabId?: number) {
       model,
       endpoint: config.endpoint,
       attempts: diagnostic.attempts ?? MAX_FIRST_TOKEN_ATTEMPTS,
-    }, sendToTab);
+    }, sendEvent);
   } finally {
     cancelledRequests.delete(request.requestId);
     controllers.delete(request.requestId);

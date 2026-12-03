@@ -23,5 +23,13 @@ const shortcutInstructions: Record<Shortcut, string> = {
 
 export function shortcutInstruction(value: string) { return Object.hasOwn(shortcutInstructions, value) ? shortcutInstructions[value as Shortcut] : value; }
 
-export function buildContext(problem: ProblemContext) { return `题目：${problem.title}\n难度：${problem.difficulty}\n语言：${problem.language}\n题目描述：${problem.description}\n示例：${problem.examples}\n约束：${problem.constraints}\n当前代码：\n\`\`\`${problem.language}\n${problem.code}\n\`\`\``; }
+function codeFence(code: string) {
+  const runs = [...code.matchAll(/`+/g)].map((match) => match[0].length);
+  return '`'.repeat(Math.max(3, ...runs) + 1);
+}
+
+export function buildContext(problem: ProblemContext) {
+  const fence = codeFence(problem.code);
+  return `<problem_context>\n题目：${problem.title}\n难度：${problem.difficulty}\n语言：${problem.language}\n题目描述：${problem.description}\n示例：${problem.examples}\n约束：${problem.constraints}\n当前代码：\n${fence}${problem.language}\n${problem.code}\n${fence}\n</problem_context>`;
+}
 export function userPrompt(problem: ProblemContext, text: string) { return `${buildContext(problem)}\n\n用户请求：${text}`; }

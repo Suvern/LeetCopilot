@@ -1,5 +1,5 @@
 import type { Provider, ProviderAccount, Settings } from './domain';
-import { getProviderPreset, PROVIDERS } from './providers';
+import { getProviderPreset, isCustomProviderId, PROVIDERS } from './providers';
 import { DEFAULT_SETTINGS } from './settings';
 
 const BUILTIN_PROVIDER_IDS = Object.keys(PROVIDERS);
@@ -43,8 +43,8 @@ function migrateAccounts(stored: StoredSettings, apiKeys: Record<Provider, strin
 
   for (const [providerId, storedAccount] of Object.entries(stored.accounts ?? {})) {
     if (accounts[providerId] || !storedAccount || typeof storedAccount !== 'object') continue;
+    if (!providerId.startsWith('custom:')) continue;
     const model = stringValue(storedAccount.model);
-    if (!model) continue;
     accounts[providerId] = {
       providerId,
       apiKey: stringValue(storedAccount.apiKey),
@@ -74,16 +74,22 @@ export function migrateSettings(stored?: StoredSettings): Settings {
     : provider;
   const activeAccount = accounts[activeProviderId] ?? accounts[provider];
   const storedActiveAccount = stored?.accounts?.[activeProviderId];
-  const preset = getProviderPreset(activeProviderId) ?? PROVIDERS.deepseek;
+  const preset = getProviderPreset(activeProviderId, activeAccount);
+  const fallbackModel = preset?.defaultModel ?? (isCustomProviderId(activeProviderId) ? '' : PROVIDERS.deepseek.defaultModel);
   const apiKey = stringValue(storedActiveAccount?.apiKey, activeAccount?.apiKey ?? (activeProviderId === provider ? apiKeys[provider] : ''));
-  const model = stringValue(
-    storedActiveAccount?.model,
-    activeProviderId === provider ? stringValue(stored?.model, activeAccount?.model ?? preset.defaultModel) : activeAccount?.model ?? preset.defaultModel,
-  ) || preset.defaultModel;
+  const model = isCustomProviderId(activeProviderId)
+    ? stringValue(storedActiveAccount?.model, activeAccount?.model ?? '')
+    : (stringValue(
+      storedActiveAccount?.model,
+      activeProviderId === provider ? stringValue(stored?.model, activeAccount?.model ?? fallbackModel) : activeAccount?.model ?? fallbackModel,
+    ) || fallbackModel);
 
   if (activeAccount) {
-    activeAccount.apiKey = apiKey;
-    activeAccount.model = model;
+    accounts[activeProviderId] = {
+      ...activeAccount,
+      apiKey,
+      model,
+    };
   }
 
   return {

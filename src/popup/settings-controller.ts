@@ -3,20 +3,23 @@ import { getSettings, savePreferences, saveSettings } from '../shared/storage';
 import { DEFAULT_SETTINGS } from '../shared/settings';
 import { getProviderPreset, isCustomProviderId, PROVIDER_OPTIONS, PROVIDERS, type ProviderPreset } from '../shared/providers';
 import type { KeyTestResponse } from '../shared/messages';
-import type { Provider, ProviderAccount, Settings } from '../shared/domain';
+import type { Provider, ProviderAccount, Settings, Theme } from '../shared/domain';
 
 export type SettingsStatus = { kind: 'idle' | 'testing' | 'success' | 'error'; message: string };
 
 export interface SettingsController {
   settings: Accessor<Settings>;
   status: Accessor<SettingsStatus>;
+  dirty: Accessor<boolean>;
+  configuredCount: Accessor<number>;
+  activeConfigured: Accessor<boolean>;
   provider: () => ProviderPreset;
   providerOptions: () => typeof PROVIDER_OPTIONS;
   update: (key: 'apiKey' | 'model' | 'hideNativeLeet' | 'customName' | 'customBaseUrl' | 'customProtocol', value: string | boolean) => void;
   changeProvider: (provider: Provider) => void;
   createCustomProvider: () => void;
   deleteCustomProvider: () => void;
-  changeTheme: (dark: boolean) => void;
+  setThemeMode: (theme: Theme | 'auto') => void;
   changeHideNativeLeet: (hideNativeLeet: boolean) => void;
   testAndSave: () => Promise<void>;
   openApiKeys: () => void;
@@ -24,11 +27,17 @@ export interface SettingsController {
 
 export function createSettingsController(): SettingsController {
   const [settings, setSettings] = createSignal(DEFAULT_SETTINGS);
+  const [savedSettings, setSavedSettings] = createSignal(DEFAULT_SETTINGS);
   const [status, setStatus] = createSignal<SettingsStatus>({ kind: 'idle', message: '' });
   let testSequence = 0;
   let pendingTest: { fingerprint: string; promise: Promise<KeyTestResponse | undefined> } | undefined;
 
-  onMount(() => { void getSettings().then(setSettings); });
+  onMount(() => {
+    void getSettings().then((loaded) => {
+      setSettings(loaded);
+      setSavedSettings(loaded);
+    });
+  });
 
   const accountFor = (current: Settings, providerId = current.activeProviderId): ProviderAccount => {
     const preset = getProviderPreset(providerId, current.accounts[providerId]) ?? PROVIDERS.deepseek;
@@ -57,10 +66,7 @@ export function createSettingsController(): SettingsController {
     }
     resetPendingTest();
     const account = { ...accountFor(current), [key]: value as string };
-    setSettings({
-      ...withActiveAccount(current, current.activeProviderId, account),
-      [key]: value,
-    });
+    setSettings(withActiveAccount(current, current.activeProviderId, account));
   };
 
   const changeProvider = (provider: Provider) => {
@@ -84,10 +90,33 @@ export function createSettingsController(): SettingsController {
     setSettings(withActiveAccount(current, providerId, account));
   };
 
+  const revokeUnusedCustomOrigin = (accounts: Record<string, ProviderAccount>, removed?: ProviderAccount) => {
+    const baseUrl = removed?.customBaseUrl?.trim();
+    if (!baseUrl) return;
+    let origin: string;
+    try {
+      origin = new URL(baseUrl).origin;
+    } catch {
+      return;
+    }
+    const usedByBuiltin = Object.values(PROVIDERS).some((provider) => new URL(provider.endpoint).origin === origin);
+    if (usedByBuiltin) return;
+    const stillUsed = Object.values(accounts).some((account) => {
+      if (!isCustomProviderId(account.providerId) || !account.customBaseUrl?.trim()) return false;
+      try {
+        return new URL(account.customBaseUrl.trim()).origin === origin;
+      } catch {
+        return false;
+      }
+    });
+    if (!stillUsed) void chrome.permissions?.remove?.({ origins: [`${origin}/*`] }).catch(() => undefined);
+  };
+
   const deleteCustomProvider = () => {
     const current = settings();
     const providerId = current.activeProviderId;
     if (!isCustomProviderId(providerId)) return;
+    const removed = current.accounts[providerId];
     const accounts = { ...current.accounts };
     const apiKeys = { ...current.apiKeys };
     delete accounts[providerId];
@@ -103,17 +132,20 @@ export function createSettingsController(): SettingsController {
     };
     resetPendingTest();
     setSettings(next);
+    setSavedSettings(next);
+    revokeUnusedCustomOrigin(accounts, removed);
     void saveSettings(next);
   };
 
-  const changeTheme = (dark: boolean) => {
-    const theme = dark ? 'dark' : settings().theme === 'light' ? 'light' : 'auto';
+  const setThemeMode = (theme: Theme | 'auto') => {
     setSettings((current) => ({ ...current, theme }));
+    setSavedSettings((current) => ({ ...current, theme }));
     void savePreferences({ theme, hideNativeLeet: settings().hideNativeLeet });
   };
 
   const changeHideNativeLeet = (hideNativeLeet: boolean) => {
     setSettings((current) => ({ ...current, hideNativeLeet }));
+    setSavedSettings((current) => ({ ...current, hideNativeLeet }));
     void savePreferences({ theme: settings().theme, hideNativeLeet });
   };
 
@@ -138,7 +170,7 @@ export function createSettingsController(): SettingsController {
     if (isCustomProviderId(current.activeProviderId)) {
       if (!account.customName?.trim()) { setStatus({ kind: 'error', message: '请填写自定义平台名称。' }); return; }
       if (!account.customBaseUrl?.trim()) { setStatus({ kind: 'error', message: '请填写 Base URL。' }); return; }
-      if (!config) { setStatus({ kind: 'error', message: 'Base URL 必须是有效的 HTTP 或 HTTPS 地址，且不能包含查询参数或凭据。' }); return; }
+      if (!config) { setStatus({ kind: 'error', message: 'Base URL 必须是有效的 HTTPS 地址（本地调试可使用 http://localhost），且不能包含查询参数或凭据。' }); return; }
       if (!account.model.trim()) { setStatus({ kind: 'error', message: '请填写模型名称。' }); return; }
       if (!await requestCustomHostPermission(config.endpoint)) return;
     }
@@ -161,13 +193,34 @@ export function createSettingsController(): SettingsController {
     if (sequence !== testSequence) return;
     if (!result?.ok) { setStatus({ kind: 'error', message: result?.error ?? 'API Key 测试失败。' }); return; }
     await saveSettings(current);
+    setSavedSettings(current);
     setStatus({ kind: 'success', message: 'API Key 测试成功，已保存' });
     globalThis.setTimeout(() => setStatus((value) => value.kind === 'success' ? { kind: 'idle', message: '' } : value), 2200);
   };
 
+  const dirty = () => {
+    const current = settings();
+    const saved = savedSettings();
+    if (current.activeProviderId !== saved.activeProviderId) return true;
+    const curAcc = accountFor(current);
+    const savedAcc = saved.accounts[current.activeProviderId];
+    if (!savedAcc) return true;
+    return curAcc.apiKey !== savedAcc.apiKey
+      || curAcc.model !== savedAcc.model
+      || (curAcc.customName ?? '') !== (savedAcc.customName ?? '')
+      || (curAcc.customBaseUrl ?? '') !== (savedAcc.customBaseUrl ?? '')
+      || (curAcc.customProtocol ?? 'openai-chat') !== (savedAcc.customProtocol ?? 'openai-chat');
+  };
+
+  const configuredCount = () => Object.values(savedSettings().accounts).filter((account) => Boolean(account.apiKey.trim())).length;
+  const activeConfigured = () => Boolean(savedSettings().accounts[settings().activeProviderId]?.apiKey.trim());
+
   return {
     settings,
     status,
+    dirty,
+    configuredCount,
+    activeConfigured,
     provider: () => getProviderPreset(settings().activeProviderId, accountFor(settings())) ?? {
       id: settings().activeProviderId,
       label: accountFor(settings()).customName?.trim() || '自定义平台',
@@ -189,7 +242,7 @@ export function createSettingsController(): SettingsController {
     changeProvider,
     createCustomProvider,
     deleteCustomProvider,
-    changeTheme,
+    setThemeMode,
     changeHideNativeLeet,
     testAndSave,
     openApiKeys: () => {

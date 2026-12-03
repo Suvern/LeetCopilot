@@ -26,7 +26,10 @@ export class ProviderRequestError extends Error {
 
 export function redactSecrets(value: string, apiKey: string) {
   const trimmedKey = apiKey.trim();
-  return trimmedKey ? value.replaceAll(trimmedKey, '[已隐藏 API Key]') : value;
+  if (!trimmedKey) return value;
+  const encodedKey = encodeURIComponent(trimmedKey);
+  const replaced = value.replaceAll(trimmedKey, '[已隐藏 API Key]');
+  return encodedKey !== trimmedKey ? replaced.replaceAll(encodedKey, '[已隐藏 API Key]') : replaced;
 }
 
 function savedApiKeys(settings: Settings) {

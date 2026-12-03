@@ -20,6 +20,20 @@ export function buildKeyTestBody(model: string) {
   });
 }
 
+export function normalizeAnthropicMessages(messages: CompletionMessage[]): Array<{ role: 'user' | 'assistant'; content: string }> {
+  const nonSystem = messages.filter((message): message is { role: 'user' | 'assistant'; content: string } => message.role !== 'system' && message.content.length > 0);
+  const merged: Array<{ role: 'user' | 'assistant'; content: string }> = [];
+  for (const message of nonSystem) {
+    const previous = merged[merged.length - 1];
+    if (previous && previous.role === message.role) {
+      previous.content = `${previous.content}\n\n${message.content}`;
+    } else {
+      merged.push({ role: message.role, content: message.content });
+    }
+  }
+  return merged;
+}
+
 function buildAnthropicBody(model: string, messages: CompletionMessage[], stream: boolean, maxTokens: number) {
   const system = messages.filter((message) => message.role === 'system').map((message) => message.content).join('\n\n');
   return JSON.stringify({
@@ -27,7 +41,7 @@ function buildAnthropicBody(model: string, messages: CompletionMessage[], stream
     max_tokens: maxTokens,
     stream,
     ...(system ? { system } : {}),
-    messages: messages.filter((message) => message.role !== 'system').map((message) => ({ role: message.role, content: message.content })),
+    messages: normalizeAnthropicMessages(messages),
   });
 }
 

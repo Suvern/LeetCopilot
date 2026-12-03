@@ -119,10 +119,26 @@ export function isCustomProviderId(providerId: Provider) {
   return providerId.startsWith('custom:');
 }
 
-function customEndpoint(baseUrl: string, protocol: ApiProtocol) {
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+const BLOCKED_HOSTS = new Set(['0.0.0.0', '[::]', '::', 'metadata.google.internal']);
+
+function isBlockedHost(hostname: string) {
+  const normalized = hostname.toLowerCase();
+  if (BLOCKED_HOSTS.has(normalized)) return true;
+  if (normalized.startsWith('169.254.') || normalized.startsWith('[fe80:')) return true;
+  return false;
+}
+
+export function customEndpoint(baseUrl: string, protocol: ApiProtocol) {
   try {
     const url = new URL(baseUrl.trim());
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) return undefined;
+    if (url.username || url.password || url.search || url.hash) return undefined;
+    if (isBlockedHost(url.hostname)) return undefined;
+    if (url.protocol === 'http:') {
+      if (!LOOPBACK_HOSTS.has(url.hostname.toLowerCase())) return undefined;
+    } else if (url.protocol !== 'https:') {
+      return undefined;
+    }
     const path = url.pathname.replace(/\/+$/, '');
     if (protocol === 'anthropic-messages') {
       url.pathname = path.endsWith('/v1/messages') ? path : path.endsWith('/v1') ? `${path}/messages` : `${path}/v1/messages`;
