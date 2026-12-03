@@ -1,24 +1,31 @@
-import { animate, stagger, type AnimationPlaybackControls } from 'motion';
+import { animate, type AnimationPlaybackControls } from 'motion';
 import { PILL_EDGE_TRAVEL } from './layout';
 
 export interface MotionRefs {
   panel: HTMLElement;
   pill?: HTMLElement;
-  edge?: HTMLElement;
 }
 
-const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
-const EASE_LAUNCH: [number, number, number, number] = [0.32, 0, 0.18, 1];
+export interface ExpandCallbacks {
+  onEdgeImpact: () => void;
+  onDone: () => void;
+}
+
+export interface CollapseCallbacks {
+  onFolded: () => void;
+  onDone: () => void;
+}
+
+const EASE_SLIDE_IN: [number, number, number, number] = [0.22, 1, 0.36, 1];
+const EASE_SLIDE_OUT: [number, number, number, number] = [0.32, 0.72, 0, 1];
+const EASE_PILL_RETRACT: [number, number, number, number] = [0.32, 0, 0.2, 1];
+const PILL_OFFSCREEN_X = PILL_EDGE_TRAVEL + 68;
 
 export function prefersReducedMotion() {
   return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 }
 
-function getSectionTargets(panel: HTMLElement) {
-  return Array.from(panel.querySelectorAll<HTMLElement>('.panel-header, .shortcut-row, .messages, .composer'));
-}
-
-function clearStyles(elements: Array<HTMLElement | undefined>, props: Array<'transform' | 'opacity' | 'borderRadius'>) {
+function clearStyles(elements: Array<HTMLElement | undefined>, props: Array<'transform' | 'opacity'>) {
   for (const el of elements) {
     if (!el) continue;
     for (const prop of props) el.style[prop] = '';
@@ -33,223 +40,124 @@ export class PanelMotionOrchestrator {
     this.runId += 1;
     for (const control of this.activeControls) control.stop();
     this.activeControls = [];
-    if (refs?.panel) {
-      clearStyles([refs.panel, ...getSectionTargets(refs.panel)], ['transform', 'opacity', 'borderRadius']);
-    }
-    if (refs?.pill) clearStyles([refs.pill], ['transform', 'opacity']);
-    if (refs?.edge) clearStyles([refs.edge], ['transform', 'opacity']);
+    clearStyles([refs?.panel, refs?.pill], ['transform', 'opacity']);
   }
 
-  private track(controls: AnimationPlaybackControls[], runId: number, onDone?: () => void) {
+  private awaitControls(controls: AnimationPlaybackControls[], runId: number, onFinish: () => void) {
     this.activeControls = controls;
     void Promise.all(controls.map((c) => c.finished.catch(() => undefined))).then(() => {
       if (this.runId !== runId) return;
       this.activeControls = [];
-      onDone?.();
+      onFinish();
     });
   }
 
-  playExpand(refs: MotionRefs, onDone?: () => void) {
+  playExpand(refs: MotionRefs, callbacks: ExpandCallbacks) {
     this.cancel(refs);
     const currentRun = ++this.runId;
-    const { panel, pill, edge } = refs;
-    const sections = getSectionTargets(panel);
+    const { panel, pill } = refs;
 
     if (prefersReducedMotion()) {
-      panel.style.opacity = '0';
-      const fade = animate(panel, { opacity: [0, 1] }, { duration: 0.14, ease: EASE_OUT });
-      this.track([fade], currentRun, () => {
+      callbacks.onEdgeImpact();
+      const fade = animate(panel, { opacity: [0, 1] }, { duration: 0.14, ease: EASE_SLIDE_IN });
+      this.awaitControls([fade], currentRun, () => {
         clearStyles([panel], ['opacity']);
-        onDone?.();
+        callbacks.onDone();
       });
       return;
     }
 
-    const controls: AnimationPlaybackControls[] = [];
+    const startStage2 = () => {
+      if (this.runId !== currentRun) return;
+      callbacks.onEdgeImpact();
 
-    // 1) Pre-stage the panel hidden at the bottom-right edge contact anchor.
-    panel.style.transformOrigin = '100% 100%';
-    panel.style.opacity = '0.01';
-    panel.style.transform = 'translate3d(10px, 6px, 0) scale(0.22)';
-    panel.style.borderRadius = '28px';
+      const travelX = Math.max(360, panel.offsetWidth || 408) + 20;
+      panel.style.transform = `translate3d(${travelX}px, 0, 0)`;
+      panel.style.opacity = '0.96';
 
-    if (sections.length) {
-      for (const section of sections) {
-        section.style.opacity = '0.01';
-        section.style.transform = 'translate3d(0, 10px, 0)';
-      }
-    }
-
-    // 2) Floating pill springs rightward until its right edge strikes the dock edge.
-    if (pill) {
-      controls.push(
-        animate(
-          pill,
-          {
-            x: [0, -5, PILL_EDGE_TRAVEL, PILL_EDGE_TRAVEL],
-            scaleX: [1, 0.92, 1.12, 0.72],
-            scaleY: [1, 1.07, 0.90, 1.18],
-            opacity: [1, 1, 1, 0],
-          },
-          {
-            duration: 0.25,
-            times: [0, 0.15, 0.62, 1],
-            ease: EASE_LAUNCH,
-          },
-        ),
-      );
-    }
-
-    // 3) Edge impact beam flashes upward along the right border as the pill hits.
-    if (edge) {
-      edge.style.transformOrigin = '100% 100%';
-      controls.push(
-        animate(
-          edge,
-          {
-            opacity: [0, 0.95, 0],
-            scaleY: [0.06, 0.92, 1],
-            scaleX: [1.8, 1, 0.4],
-          },
-          {
-            delay: 0.145,
-            duration: 0.34,
-            times: [0, 0.3, 1],
-            ease: EASE_OUT,
-          },
-        ),
-      );
-    }
-
-    // 4) Panel expands out from the bottom-right edge with spring physics.
-    const impactDelay = pill ? 0.145 : 0;
-    controls.push(
-      animate(
+      const slideIn = animate(
         panel,
         {
-          opacity: [0.01, 1],
-          borderRadius: ['28px', '8px'],
+          x: [travelX, 0],
+          opacity: [0.96, 1],
         },
-        {
-          opacity: { delay: impactDelay, duration: 0.15, ease: EASE_OUT },
-          borderRadius: { delay: impactDelay, duration: 0.28, ease: EASE_OUT },
-        },
-      ),
-      animate(
-        panel,
-        {
-          scale: [0.22, 1],
-          x: [10, 0],
-          y: [6, 0],
-        },
-        {
-          delay: impactDelay,
-          type: 'spring',
-          stiffness: 410,
-          damping: 26,
-          mass: 0.88,
-        },
-      ),
-    );
-
-    // 5) Interior sections cascade in after the shell starts opening.
-    if (sections.length) {
-      controls.push(
-        animate(
-          sections,
-          { opacity: [0.01, 1], y: [10, 0] },
-          {
-            delay: stagger(0.032, { startDelay: impactDelay + 0.06 }),
-            duration: 0.24,
-            ease: EASE_OUT,
-          },
-        ),
+        { duration: 0.32, ease: EASE_SLIDE_IN },
       );
-    }
 
-    this.track(controls, currentRun, () => {
-      clearStyles([panel, ...sections], ['transform', 'opacity', 'borderRadius']);
-      if (pill) clearStyles([pill], ['transform', 'opacity']);
-      if (edge) clearStyles([edge], ['transform', 'opacity']);
-      onDone?.();
-    });
-  }
+      this.awaitControls([slideIn], currentRun, () => {
+        clearStyles([panel, pill], ['transform', 'opacity']);
+        callbacks.onDone();
+      });
+    };
 
-  playCollapse(refs: MotionRefs, onDone?: () => void) {
-    this.cancel(refs);
-    const currentRun = ++this.runId;
-    const { panel, pill, edge } = refs;
-
-    if (prefersReducedMotion()) {
-      clearStyles([panel, pill, edge], ['transform', 'opacity', 'borderRadius']);
-      onDone?.();
+    if (!pill) {
+      startStage2();
       return;
     }
 
-    const controls: AnimationPlaybackControls[] = [];
-    panel.style.transformOrigin = '100% 100%';
+    // Stage 1: Capsule glides right to touch the edge, then slips off cleanly out of view.
+    const stage1 = animate(
+      pill,
+      {
+        x: [0, PILL_EDGE_TRAVEL, PILL_OFFSCREEN_X],
+        opacity: [1, 1, 0],
+      },
+      { duration: 0.18, times: [0, 0.45, 1], ease: EASE_PILL_RETRACT },
+    );
 
-    // 1) Panel folds down toward the bottom-right edge contact anchor.
-    controls.push(
+    this.awaitControls([stage1], currentRun, startStage2);
+  }
+
+  playCollapse(refs: MotionRefs, callbacks: CollapseCallbacks) {
+    this.cancel(refs);
+    const currentRun = ++this.runId;
+    const { panel, pill } = refs;
+
+    if (prefersReducedMotion()) {
+      clearStyles([panel, pill], ['transform', 'opacity']);
+      callbacks.onDone();
+      return;
+    }
+
+    const travelX = Math.max(360, panel.offsetWidth || 408) + 20;
+    const stage1Controls: AnimationPlaybackControls[] = [
       animate(
         panel,
         {
-          opacity: [1, 0],
-          scale: [1, 0.22],
-          x: [0, 10],
-          y: [0, 6],
-          borderRadius: ['8px', '28px'],
+          x: [0, travelX],
+          opacity: [1, 0.92],
         },
-        {
-          opacity: { duration: 0.16, ease: EASE_OUT },
-          default: { duration: 0.21, ease: EASE_OUT },
-        },
+        { duration: 0.26, ease: EASE_SLIDE_OUT },
       ),
-    );
+    ];
 
-    // 2) Edge trace settles downward into the pill.
-    if (edge) {
-      edge.style.transformOrigin = '100% 100%';
-      controls.push(
-        animate(
-          edge,
-          { opacity: [0, 0.72, 0], scaleY: [0.75, 0.08] },
-          { duration: 0.22, times: [0, 0.35, 1], ease: EASE_OUT },
-        ),
-      );
-    }
-
-    // 3) Floating pill springs leftward away from the right edge into its resting dock.
     if (pill) {
-      pill.style.opacity = '0.72';
-      pill.style.transform = `translate3d(${PILL_EDGE_TRAVEL}px, 0, 0) scale(0.84, 1.1)`;
-      controls.push(
-        animate(
-          pill,
-          { opacity: [0.72, 1] },
-          { delay: 0.05, duration: 0.12, ease: 'easeOut' },
-        ),
-        animate(
-          pill,
-          {
-            x: [PILL_EDGE_TRAVEL, 0],
-            scaleX: [0.84, 1],
-            scaleY: [1.1, 1],
-          },
-          {
-            delay: 0.05,
-            type: 'spring',
-            stiffness: 380,
-            damping: 23,
-            mass: 0.85,
-          },
-        ),
-      );
+      pill.style.transform = `translate3d(${PILL_OFFSCREEN_X}px, 0, 0)`;
+      pill.style.opacity = '0.01';
     }
 
-    this.track(controls, currentRun, () => {
-      clearStyles([panel, pill, edge], ['transform', 'opacity', 'borderRadius']);
-      onDone?.();
+    // Stage 2: Once the panel has slid off the right edge, slide the capsule back in.
+    this.awaitControls(stage1Controls, currentRun, () => {
+      clearStyles([panel], ['transform', 'opacity']);
+      callbacks.onFolded();
+      if (!pill) {
+        callbacks.onDone();
+        return;
+      }
+
+      const pillReturn = animate(
+        pill,
+        {
+          x: [PILL_OFFSCREEN_X, 0],
+          opacity: [0.2, 1],
+        },
+        { duration: 0.24, ease: EASE_SLIDE_IN },
+      );
+
+      this.awaitControls([pillReturn], currentRun, () => {
+        clearStyles([pill], ['transform', 'opacity']);
+        callbacks.onDone();
+      });
     });
   }
 }

@@ -19,11 +19,13 @@ function App() {
   const motion = new PanelMotionOrchestrator();
   let tabsetRef: HTMLDivElement | undefined;
   let reopenRef: HTMLButtonElement | undefined;
-  let edgeRef: HTMLDivElement | undefined;
 
   const stateClass = () => {
-    if (panel.closing()) return 'is-closing';
-    if (panel.opening()) return 'is-opening';
+    const stage = panel.motionStage();
+    if (stage === 'docking') return 'is-docking';
+    if (stage === 'expanding') return 'is-opening';
+    if (stage === 'folding') return 'is-closing';
+    if (stage === 'rebounding') return 'is-rebounding';
     return panel.open() ? 'is-open' : 'is-collapsed';
   };
 
@@ -32,23 +34,35 @@ function App() {
     const isClosing = panel.closing();
     if (!tabsetRef) return;
     if (isOpening) {
-      motion.playExpand({ panel: tabsetRef, pill: reopenRef, edge: edgeRef }, panel.finishOpening);
+      motion.playExpand(
+        { panel: tabsetRef, pill: reopenRef },
+        {
+          onEdgeImpact: () => panel.setMotionStage('expanding'),
+          onDone: panel.finishOpening,
+        },
+      );
       return;
     }
     if (isClosing) {
-      motion.playCollapse({ panel: tabsetRef, pill: reopenRef, edge: edgeRef }, panel.finishClosing);
+      motion.playCollapse(
+        { panel: tabsetRef, pill: reopenRef },
+        {
+          onFolded: () => panel.setMotionStage('rebounding'),
+          onDone: panel.finishClosing,
+        },
+      );
     }
   });
 
   onCleanup(() => {
-    motion.cancel({ panel: tabsetRef, pill: reopenRef, edge: edgeRef });
+    motion.cancel({ panel: tabsetRef, pill: reopenRef });
   });
 
   return <aside
     tabIndex={-1}
     class={`leetcopilot ${stateClass()} ${panel.busy() ? 'is-busy' : ''} ${panel.busy() && !panel.receivedToken() ? 'is-streaming' : ''} ${panel.isResizing() ? 'is-resizing' : ''}`}
     data-theme={panel.theme()}
-    style={{ width: panel.open() || panel.closing() ? `${panel.width()}px` : undefined }}
+    style={{ width: panel.docked() ? `${panel.width()}px` : undefined }}
     data-testid="leetcopilot-panel"
   >
     <div class="leetcopilot-tabset" ref={tabsetRef}>
@@ -77,7 +91,6 @@ function App() {
         <Show when={!panel.hasApiKey()}><SetupOverlay /></Show>
       </div>
     </div>
-    <div class="edge-impact-line" ref={edgeRef} aria-hidden="true" />
     <Show when={!panel.open() || panel.opening()}>
       <button
         ref={reopenRef}

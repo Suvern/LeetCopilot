@@ -5,6 +5,9 @@ import { resolve } from 'node:path';
 export default defineConfig({
   base: './',
   plugins: [solid()],
+  define: {
+    'process.env.NODE_ENV': JSON.stringify('production'),
+  },
   build: {
     outDir: 'dist',
     emptyOutDir: false,

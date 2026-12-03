@@ -21,6 +21,7 @@ const DEFAULT_EDGE_PADDING = 10;
 const DEFAULT_PANEL_GAP = 8;
 export const PILL_EDGE_TRAVEL = 28;
 export const PILL_BOTTOM_INSET = 10;
+let cachedStableRightPad: number | undefined;
 
 function setStyleIfChanged(target: CSSStyleDeclaration, prop: 'position' | 'top' | 'left' | 'bottom' | 'right' | 'width' | 'height' | 'zIndex', value: string) {
   if (target[prop] !== value) target[prop] = value;
@@ -84,30 +85,52 @@ export function syncLayout() {
   const padLeft = `${parseFloat(layoutStyle.paddingLeft) || 0}px`;
   const padBottom = `${parseFloat(layoutStyle.paddingBottom) || 0}px`;
   const padRight = parseFloat(layoutStyle.paddingRight) || 0;
+  const reducedMotion = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
   setStyleIfChanged(layout.style, 'position', 'relative');
+  if (layout.style.overflowX !== 'hidden') layout.style.overflowX = 'hidden';
   setStyleIfChanged(workbench.style, 'position', 'absolute');
   setStyleIfChanged(workbench.style, 'top', padTop);
   setStyleIfChanged(workbench.style, 'left', padLeft);
   setStyleIfChanged(workbench.style, 'bottom', padBottom);
   setStyleIfChanged(workbench.style, 'width', 'auto');
 
-  const metrics = measureLayoutMetrics(layout, workbench);
-  const isActive = host.dataset.open !== 'false' || host.dataset.closing === 'true';
+  const isResizing = host.dataset.resizing === 'true';
+  const stage = host.dataset.stage ?? 'none';
+  const targetTransition = isResizing || reducedMotion
+    ? 'none'
+    : stage === 'expanding'
+      ? 'right 320ms cubic-bezier(0.22, 1, 0.36, 1)'
+      : stage === 'folding'
+        ? 'right 260ms cubic-bezier(0.32, 0.72, 0, 1)'
+        : 'none';
+  if (workbench.style.transition !== targetTransition) workbench.style.transition = targetTransition;
 
-  if (isActive) {
+  const metrics = measureLayoutMetrics(layout, workbench);
+  if (stage === 'none') cachedStableRightPad = metrics.workbenchRightPad;
+  const effectiveRightPad = stage === 'expanding' && cachedStableRightPad !== undefined
+    ? cachedStableRightPad
+    : metrics.workbenchRightPad;
+  const keepWorkbenchNarrow = host.dataset.open !== 'false' && stage !== 'docking';
+  const keepHostDocked = keepWorkbenchNarrow || stage === 'folding';
+
+  if (keepWorkbenchNarrow) {
     const sidebarWidth = parseFloat(host.style.width) || host.offsetWidth || 408;
-    setStyleIfChanged(workbench.style, 'right', `${sidebarWidth + metrics.workbenchRightPad}px`);
+    setStyleIfChanged(workbench.style, 'right', `${sidebarWidth + effectiveRightPad}px`);
+  } else {
+    setStyleIfChanged(workbench.style, 'right', `${padRight}px`);
+  }
+
+  if (keepHostDocked) {
     setStyleIfChanged(host.style, 'position', 'absolute');
     setStyleIfChanged(host.style, 'top', `${metrics.topOffset}px`);
     setStyleIfChanged(host.style, 'right', `${metrics.outerRight}px`);
     setStyleIfChanged(host.style, 'bottom', `${metrics.bottomOffset}px`);
     setStyleIfChanged(host.style, 'height', 'auto');
-    setStyleIfChanged(host.style, 'zIndex', '');
+    setStyleIfChanged(host.style, 'zIndex', stage === 'folding' || stage === 'expanding' ? '20' : '');
     return;
   }
 
-  setStyleIfChanged(workbench.style, 'right', `${padRight}px`);
   setStyleIfChanged(host.style, 'position', 'absolute');
   setStyleIfChanged(host.style, 'top', 'auto');
   setStyleIfChanged(host.style, 'right', `${metrics.outerRight + PILL_EDGE_TRAVEL}px`);
@@ -126,8 +149,12 @@ export function resetLayout() {
     workbench.style.bottom = '';
     workbench.style.right = '';
     workbench.style.width = '';
+    workbench.style.transition = '';
   }
-  if (layout) layout.style.position = '';
+  if (layout) {
+    layout.style.position = '';
+    layout.style.overflowX = '';
+  }
 }
 
 mountHost();

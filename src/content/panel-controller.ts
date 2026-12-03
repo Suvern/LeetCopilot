@@ -11,6 +11,8 @@ import { host, mountHost, resetLayout, shadowRoot, syncLayout } from './layout';
 const PANEL_WIDTH_KEY = 'leet-copilot:panel-width';
 const DEFAULT_PANEL_WIDTH = 408;
 
+export type MotionStage = 'none' | 'docking' | 'expanding' | 'folding' | 'rebounding';
+
 export interface PanelController {
   context: Accessor<ProblemContext>;
   messages: Accessor<ChatMessage[]>;
@@ -18,6 +20,8 @@ export interface PanelController {
   open: Accessor<boolean>;
   opening: Accessor<boolean>;
   closing: Accessor<boolean>;
+  motionStage: Accessor<MotionStage>;
+  docked: Accessor<boolean>;
   busy: Accessor<boolean>;
   error: Accessor<string>;
   errorLogs: Accessor<ErrorLog[]>;
@@ -39,6 +43,7 @@ export interface PanelController {
   isAtBottom: Accessor<boolean>;
   setDraft: (value: string) => void;
   setOpen: (value: boolean) => void;
+  setMotionStage: (stage: MotionStage) => void;
   finishOpening: () => void;
   finishClosing: () => void;
   setShowErrorLogs: (value: boolean) => void;
@@ -69,7 +74,9 @@ export function createPanelController(): PanelController {
   const [open, setOpenSignal] = createSignal(true);
   const [opening, setOpening] = createSignal(false);
   const [closing, setClosing] = createSignal(false);
+  const [motionStage, setMotionStage] = createSignal<MotionStage>('none');
   const [busy, setBusy] = createSignal(false);
+  const docked = () => (open() && motionStage() !== 'docking') || motionStage() === 'folding';
   const [error, setError] = createSignal('');
   const [errorLogs, setErrorLogs] = createSignal<ErrorLog[]>([]);
   const [errorLogId, setErrorLogId] = createSignal<string>();
@@ -119,7 +126,10 @@ export function createPanelController(): PanelController {
       clearTimeout(openTimer);
       openTimer = undefined;
     }
-    setOpening(false);
+    batch(() => {
+      setOpening(false);
+      setMotionStage('none');
+    });
   };
 
   const finishClosing = () => {
@@ -127,7 +137,10 @@ export function createPanelController(): PanelController {
       clearTimeout(closeTimer);
       closeTimer = undefined;
     }
-    setClosing(false);
+    batch(() => {
+      setClosing(false);
+      setMotionStage('none');
+    });
   };
 
   const setOpen = (next: boolean) => {
@@ -135,31 +148,33 @@ export function createPanelController(): PanelController {
     clearTransitionTimers();
     if (next) {
       if (open() && !closing()) return;
-      setClosing(false);
-      setOpenSignal(true);
-      if (reduced) {
-        setOpening(false);
-        return;
+      batch(() => {
+        setClosing(false);
+        setOpenSignal(true);
+        setOpening(!reduced);
+        setMotionStage(reduced ? 'none' : 'docking');
+      });
+      if (!reduced) {
+        openTimer = setTimeout(() => {
+          openTimer = undefined;
+          finishOpening();
+        }, 760);
       }
-      setOpening(true);
-      openTimer = setTimeout(() => {
-        openTimer = undefined;
-        setOpening(false);
-      }, 650);
       return;
     }
     if (!open() && !closing()) return;
-    setOpening(false);
-    setOpenSignal(false);
-    if (reduced) {
-      setClosing(false);
-      return;
+    batch(() => {
+      setOpening(false);
+      setOpenSignal(false);
+      setClosing(!reduced);
+      setMotionStage(reduced ? 'none' : 'folding');
+    });
+    if (!reduced) {
+      closeTimer = setTimeout(() => {
+        closeTimer = undefined;
+        finishClosing();
+      }, 700);
     }
-    setClosing(true);
-    closeTimer = setTimeout(() => {
-      closeTimer = undefined;
-      setClosing(false);
-    }, 450);
   };
 
   const cancelPendingHistorySave = () => {
@@ -569,18 +584,21 @@ export function createPanelController(): PanelController {
   createEffect(() => {
     const isOpen = open();
     const isClosing = closing();
-    const active = isOpen || isClosing;
+    const stage = motionStage();
+    const isDocked = docked();
     host.dataset.open = isOpen ? 'true' : 'false';
     host.dataset.closing = isClosing ? 'true' : 'false';
-    host.style.width = active ? `${width()}px` : 'auto';
+    host.dataset.stage = stage;
+    host.dataset.resizing = isResizing() ? 'true' : 'false';
+    host.style.width = isDocked ? `${width()}px` : 'auto';
     syncLayout();
     requestAnimationFrame(syncLayout);
     if (isOpen && stickToBottom) requestAnimationFrame(() => performScrollToBottom(false));
   });
 
   return {
-    context, messages, draft, open, opening, closing, busy, error, errorLogs, errorLogId, showErrorLogs, receivedToken, width, isResizing, theme, hideNativeLeet, providerLabel, modelName, hasApiKey, updateAvailable, latestVersion, useChromeWebStore, copiedId, appliedId, isAtBottom,
-    setDraft, setOpen, finishOpening, finishClosing, setShowErrorLogs, clearError, refresh, send, cancel, applyCode, resize, resetWidth, toggleTheme, toggleHideNativeLeet,
+    context, messages, draft, open, opening, closing, motionStage, docked, busy, error, errorLogs, errorLogId, showErrorLogs, receivedToken, width, isResizing, theme, hideNativeLeet, providerLabel, modelName, hasApiKey, updateAvailable, latestVersion, useChromeWebStore, copiedId, appliedId, isAtBottom,
+    setDraft, setOpen, setMotionStage, finishOpening, finishClosing, setShowErrorLogs, clearError, refresh, send, cancel, applyCode, resize, resetWidth, toggleTheme, toggleHideNativeLeet,
     copy: async (text, feedbackId = 'message') => {
       await navigator.clipboard.writeText(text);
       if (copyTimer !== undefined) clearTimeout(copyTimer);

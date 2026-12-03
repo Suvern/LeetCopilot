@@ -93,6 +93,8 @@
     background-color 180ms var(--ease-out),
     border-color 180ms var(--ease-out);
 
+  &.is-docking,
+  &.is-rebounding,
   &.is-collapsed {
     width: auto;
     height: auto;
@@ -103,7 +105,7 @@
 
   .panel-header {
     position: relative;
-    z-index: 5;
+    z-index: 9;
     display: flex;
     min-width: 0;
     flex: 0 0 auto;
@@ -1539,39 +1541,41 @@ textarea:focus-visible {
   border-radius: inherit;
   background: var(--ll-bg);
   box-sizing: border-box;
-  transform-origin: 100% 100%;
   will-change: transform, opacity;
 }
 
-.edge-impact-line {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 15;
-  width: 3px;
-  border-radius: 999px;
-  background: linear-gradient(
-    to top,
-    var(--ll-accent) 0%,
-    color-mix(in srgb, var(--ll-accent) 55%, #fff) 45%,
-    transparent 100%
-  );
-  box-shadow: 0 0 12px color-mix(in srgb, var(--ll-accent) 45%, transparent);
-  opacity: 0;
-  pointer-events: none;
-  transform-origin: 100% 100%;
-  will-change: transform, opacity;
+.is-opening,
+.is-closing {
+  .leetcopilot-tabset {
+    box-shadow: -8px 0 28px rgb(0 0 0 / 8%);
+  }
+}
+
+.is-docking,
+.is-rebounding,
+.is-collapsed {
+  .leetcopilot-tabset {
+    display: none;
+  }
+}
+
+.is-docking,
+.is-rebounding {
+  .reopen {
+    transition: none;
+  }
+}
+
+.is-docking,
+.is-opening {
+  .reopen {
+    pointer-events: none;
+  }
 }
 
 .is-opening {
   .reopen {
-    position: absolute;
-    right: 28px;
-    bottom: 10px;
-    z-index: 20;
-    pointer-events: none;
-    transition: none;
+    display: none;
   }
 }
 
@@ -1585,13 +1589,8 @@ textarea:focus-visible {
     right: 28px;
     bottom: 10px;
     z-index: 20;
+    pointer-events: none;
     transition: none;
-  }
-}
-
-.is-collapsed {
-  .leetcopilot-tabset {
-    display: none;
   }
 }
 
@@ -1734,7 +1733,6 @@ textarea:focus-visible {
   }
 
   .leetcopilot-tabset,
-  .edge-impact-line,
   .reopen,
   .quick-settings,
   .scroll-bottom-btn,
