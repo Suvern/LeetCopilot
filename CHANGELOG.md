@@ -2,6 +2,19 @@
 
 本文件记录面向用户的重要变更。版本遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [0.2.1] - 2026-12-03
+
+### 改进
+
+- 引入 `motion` 动画库重构面板展开/收起编排：点击悬浮胶囊后，胶囊先向右滑出边缘收起，随后完整高度的助手面板从右侧边缘整体横向滑入；收起时先滑出面板再滑回胶囊，支持中途快速打断并适配「减弱动态效果」设置。
+- 优化分屏联动与对齐测量：实时测算 LeetCode 页面右侧代码框与调试框边界，使助手面板与代码区上下严格齐平、间距一致，并在展开/收起时同步平滑过渡工作区宽度。
+
+### 修复
+
+- 修复内容脚本库模式构建未注入 `process.env.NODE_ENV` 导致的 `ReferenceError: process is not defined` 运行时报错。
+- 修复面板开关状态多信号同步未批处理导致的中间态布局闪跳问题。
+- 修复未配置 API Key 显示引导遮罩时无法点击顶部「收起面板」与快捷操作按钮的问题。
+
 ## [0.2.0] - 2026-12-03
 
 ### 新增
@@ -43,5 +56,6 @@
 - 支持浅色、深色和跟随系统主题。
 - 支持 C、C++、Java、JavaScript、TypeScript 和 Python 代码上下文。
 
+[0.2.1]: https://github.com/Suvern/LeetCopilot/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Suvern/LeetCopilot/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Suvern/LeetCopilot/releases/tag/v0.1.0

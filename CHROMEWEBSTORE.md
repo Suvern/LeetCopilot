@@ -216,6 +216,7 @@ https://github.com/Suvern/LeetCopilot
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 0.2.1 | 2026-12-03 | Polish drawer expand/collapse two-stage motion choreography, align panel height with LeetCode code+debug panes, fix `process.env.NODE_ENV` content bundle define and setup overlay header z-index. | Draft |
 | 0.2.0 | 2026-12-03 | Chrome Web Store release (multi-provider accounts, custom OpenAI/Anthropic endpoints, UI/UX polish with Shadow DOM isolation, multi-hunk diff patching, update check); removed unused `activeTab`, documented all permissions (`storage`, `scripting`, `management`, AI hosts, GitHub update check, optional custom hosts) and data use, and added CWS store graphics. | Draft |
 
 ---
